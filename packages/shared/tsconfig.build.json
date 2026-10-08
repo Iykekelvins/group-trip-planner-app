@@ -1,0 +1,5 @@
+{
+  // Build output leaves tests out; tsconfig.json still includes them for type-checking and linting.
+  "extends": "./tsconfig.json",
+  "exclude": ["src/**/*.test.ts"]
+}
