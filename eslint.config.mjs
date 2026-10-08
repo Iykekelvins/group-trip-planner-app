@@ -12,7 +12,7 @@ export default defineConfig(
   {
     languageOptions: {
       parserOptions: {
-        projectService: { allowDefaultProject: ["apps/api/drizzle.config.ts"] },
+        projectService: { allowDefaultProject: ["apps/api/drizzle.config.ts", "apps/api/vitest.config.ts"] },
         tsconfigRootDir: import.meta.dirname,
       },
     },

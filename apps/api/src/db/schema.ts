@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { check, index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 // Column names are spelled out in snake_case so the SQL in migrations reads like normal Postgres.
 export const users = pgTable(
@@ -15,4 +15,20 @@ export const users = pgTable(
   // Login is by email or phone, so every user needs at least one. The database enforces it,
   // not just the API, so no code path can create a user nobody can log in as.
   (t) => [check("users_email_or_phone", sql`${t.email} is not null or ${t.phone} is not null`)],
+);
+
+// One-time login codes. Only a hash is stored; the plain code exists only in the email.
+// Not linked to users: a code can be requested before the account exists (first login creates it).
+export const loginCodes = pgTable(
+  "login_codes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: text("email").notNull(),
+    codeHash: text("code_hash").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("login_codes_email_idx").on(t.email)],
 );
