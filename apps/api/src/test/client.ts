@@ -9,6 +9,7 @@ export type TestUser = VerifyCodeResponse & {
   get: <T = unknown>(path: string) => Promise<TestResponse<T>>;
   post: <T = unknown>(path: string, body?: unknown) => Promise<TestResponse<T>>;
   put: <T = unknown>(path: string, body?: unknown) => Promise<TestResponse<T>>;
+  patch: <T = unknown>(path: string, body?: unknown) => Promise<TestResponse<T>>;
   del: <T = unknown>(path: string) => Promise<TestResponse<T>>;
 };
 
@@ -39,6 +40,7 @@ export async function signUp(baseUrl: string, mailer: CapturingMailer, name = "A
     get: (path) => send(baseUrl, "GET", path, body.accessToken),
     post: (path, payload) => send(baseUrl, "POST", path, body.accessToken, payload),
     put: (path, payload) => send(baseUrl, "PUT", path, body.accessToken, payload),
+    patch: (path, payload) => send(baseUrl, "PATCH", path, body.accessToken, payload),
     del: (path) => send(baseUrl, "DELETE", path, body.accessToken),
   };
 }

@@ -1,11 +1,13 @@
 import { Module } from "@nestjs/common";
+import { ItineraryController } from "./itinerary.controller.js";
+import { ItineraryService } from "./itinerary.service.js";
 import { OptionsController } from "./options.controller.js";
 import { OptionsService } from "./options.service.js";
 import { TripsController } from "./trips.controller.js";
 import { TripsService } from "./trips.service.js";
 
 @Module({
-  controllers: [TripsController, OptionsController],
-  providers: [TripsService, OptionsService],
+  controllers: [TripsController, OptionsController, ItineraryController],
+  providers: [TripsService, OptionsService, ItineraryService],
 })
 export class TripsModule {}

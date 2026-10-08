@@ -10,6 +10,7 @@ import {
   pgTable,
   primaryKey,
   text,
+  time,
   timestamp,
   uniqueIndex,
   uuid,
@@ -220,4 +221,26 @@ export const tripParticipants = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.tripId, t.userId] }), index("trip_participants_user_idx").on(t.userId)],
+);
+
+// The day-by-day plan for a confirmed trip.
+export const itineraryItems = pgTable(
+  "itinerary_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tripId: uuid("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    // Must fall within the trip's dates: checked in the service, since a check constraint
+    // can't look at another table.
+    day: date("day", { mode: "string" }).notNull(),
+    // Null = all day. A wall-clock time at the destination, so no time zone.
+    time: time("time"),
+    title: text("title").notNull(),
+    location: text("location"),
+    notes: text("notes"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("itinerary_items_trip_day_idx").on(t.tripId, t.day)],
 );
