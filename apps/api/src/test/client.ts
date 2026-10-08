@@ -12,18 +12,26 @@ export type TestUser = {
   user: AuthUser;
   accessToken: string;
   get: <T = unknown>(path: string) => Promise<TestResponse<T>>;
-  post: <T = unknown>(path: string, body?: unknown) => Promise<TestResponse<T>>;
+  post: <T = unknown>(path: string, body?: unknown, headers?: Record<string, string>) => Promise<TestResponse<T>>;
   put: <T = unknown>(path: string, body?: unknown) => Promise<TestResponse<T>>;
   patch: <T = unknown>(path: string, body?: unknown) => Promise<TestResponse<T>>;
   del: <T = unknown>(path: string) => Promise<TestResponse<T>>;
 };
 
-async function send<T>(baseUrl: string, method: string, path: string, token?: string, body?: unknown) {
+async function send<T>(
+  baseUrl: string,
+  method: string,
+  path: string,
+  token?: string,
+  body?: unknown,
+  extraHeaders: Record<string, string> = {},
+) {
   const res = await fetch(`${baseUrl}${path}`, {
     method,
     headers: {
       ...(body !== undefined && { "Content-Type": "application/json" }),
       ...(token && { Authorization: `Bearer ${token}` }),
+      ...extraHeaders,
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -37,7 +45,7 @@ export function clientFor(baseUrl: string, user: AuthUser, accessToken: string):
     user,
     accessToken,
     get: (path) => send(baseUrl, "GET", path, accessToken),
-    post: (path, payload) => send(baseUrl, "POST", path, accessToken, payload),
+    post: (path, payload, headers) => send(baseUrl, "POST", path, accessToken, payload, headers),
     put: (path, payload) => send(baseUrl, "PUT", path, accessToken, payload),
     patch: (path, payload) => send(baseUrl, "PATCH", path, accessToken, payload),
     del: (path) => send(baseUrl, "DELETE", path, accessToken),

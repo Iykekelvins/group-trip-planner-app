@@ -27,10 +27,23 @@ const envSchema = z
     // How many proxies sit in front of the API and add X-Forwarded-For (Render: confirm at deploy).
     // 0 = use the direct connection's IP. Too high lets clients fake their IP, so it's never a guess.
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
+    // The web app's address: where Bachs sends members back after paying.
+    WEB_URL: z.string().trim().pipe(z.url()).default("http://localhost:3001"),
+    // Bachs API. Optional outside production (tests use a fake provider); sandbox by default.
+    BACHS_SECRET_KEY: z.string().trim().min(1).optional(),
+    BACHS_BASE_URL: z.string().trim().pipe(z.url()).default("https://sandbox-api.bachs.io"),
     // Signs access tokens. Anyone holding it can forge a login as any user.
     JWT_SECRET: z.string().trim().min(32, "Use at least 32 random characters"),
   })
   .superRefine((env, ctx) => {
+    if (env.NODE_ENV === "production") {
+      if (!env.BACHS_SECRET_KEY) {
+        ctx.addIssue({ code: "custom", path: ["BACHS_SECRET_KEY"], message: "Production needs the Bachs secret key" });
+      }
+      if (!env.WEB_URL.startsWith("https://")) {
+        ctx.addIssue({ code: "custom", path: ["WEB_URL"], message: "Production needs an https web address" });
+      }
+    }
     if (env.NODE_ENV === "production" && /change.?me|example|placeholder|test/i.test(env.JWT_SECRET)) {
       ctx.addIssue({ code: "custom", path: ["JWT_SECRET"], message: "Production needs a real random secret" });
     }

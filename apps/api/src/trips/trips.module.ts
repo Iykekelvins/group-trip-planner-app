@@ -13,5 +13,7 @@ import { TripsService } from "./trips.service.js";
 @Module({
   controllers: [TripsController, OptionsController, ItineraryController, BudgetController, FundingController],
   providers: [TripsService, OptionsService, ItineraryService, BudgetService, FundingService],
+  // Payments look trips up through the same group-scoped door as everything else.
+  exports: [TripsService],
 })
 export class TripsModule {}

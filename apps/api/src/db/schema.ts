@@ -1,5 +1,12 @@
 import { sql } from "drizzle-orm";
-import { BUDGET_CATEGORIES, GROUP_ROLES, SPLIT_TYPES, TRIP_OPTION_KINDS, TRIP_STATUSES } from "@trip/shared";
+import {
+  BUDGET_CATEGORIES,
+  GROUP_ROLES,
+  PAYMENT_STATUSES,
+  SPLIT_TYPES,
+  TRIP_OPTION_KINDS,
+  TRIP_STATUSES,
+} from "@trip/shared";
 import {
   bigint,
   check,
@@ -326,7 +333,7 @@ export const tripShares = pgTable(
 
 // ---------- Money ----------
 
-export const paymentStatus = pgEnum("payment_status", ["pending", "succeeded", "failed", "expired"]);
+export const paymentStatus = pgEnum("payment_status", PAYMENT_STATUSES);
 
 // One ATTEMPT to pay: its status changes as the provider reports back. Money that actually
 // arrived is recorded separately, in ledger_entries.
@@ -353,11 +360,15 @@ export const payments = pgTable(
     providerCheckoutId: text("provider_checkout_id").unique(),
     providerPaymentId: text("provider_payment_id").unique(),
     checkoutUrl: text("checkout_url"),
+    // The Idempotency-Key the app sent when starting this payment. A retry with the same key gets
+    // this payment back instead of creating a second one.
+    clientKey: text("client_key").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     completedAt: timestamp("completed_at", { withTimezone: true }),
   },
   (t) => [
     index("payments_trip_idx").on(t.tripId),
+    uniqueIndex("payments_user_client_key").on(t.userId, t.clientKey),
     check("payments_amount_requested_positive", sql`${t.amountRequested} > 0`),
     check("payments_amount_paid_not_negative", sql`${t.amountPaid} >= 0`),
     check("payments_fee_not_negative", sql`${t.fee} >= 0`),

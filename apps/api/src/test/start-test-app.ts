@@ -4,6 +4,7 @@ import { AppModule } from "../app.module.js";
 import { LOGIN_CODE_LIMITS, type RateLimit } from "../auth/login-code-limits.js";
 import { LoginCodeMailer } from "../auth/login-code-mailer.js";
 import { configureApp } from "../configure-app.js";
+import { type Checkout, type CreateCheckoutInput, PAYMENT_PROVIDER, type PaymentProvider, PaymentProviderError } from "../payments/payment-provider.js";
 import type { Db } from "../db/client.js";
 import { DB } from "../db/db.module.js";
 
@@ -17,6 +18,29 @@ export class CapturingMailer {
   }
 }
 
+// Stands in for Bachs: records every checkout request, and can be told to fail once for a given
+// user. (Per user, not a global "fail next": tests run concurrently, and a shared flag would be
+// consumed by whichever test's request happened to arrive first.)
+export class FakePaymentProvider implements PaymentProvider {
+  readonly name = "fake";
+  readonly calls: CreateCheckoutInput[] = [];
+  private readonly failOnceFor = new Set<string>();
+
+  failNextCheckoutFor(userId: string): void {
+    this.failOnceFor.add(userId);
+  }
+
+  createCheckout(input: CreateCheckoutInput): Promise<Checkout> {
+    this.calls.push(input);
+    const userId = input.metadata.user_id ?? "";
+    if (this.failOnceFor.delete(userId)) {
+      return Promise.reject(new PaymentProviderError("fake provider down", true));
+    }
+    // Same reference, same checkout: like Bachs' idempotency.
+    return Promise.resolve({ checkoutId: `chk_${input.reference}`, checkoutUrl: `https://pay.example/${input.reference}` });
+  }
+}
+
 type Options = {
   // Rate limits are off by default: tests log in often, from one IP, into a shared database.
   // Rate-limit tests pass their own.
@@ -25,14 +49,17 @@ type Options = {
 
 // Boots the real app on a random free port, so tests send real HTTP requests
 // through routing, pipes, guards and the error filter, exactly like production.
-// Only the mailer (and, by default, rate limits) are swapped out.
+// Only the mailer, the payment provider and (by default) rate limits are swapped out.
 export async function startTestApp({ loginCodeLimits = [] }: Options = {}) {
   const mailer = new CapturingMailer();
+  const payments = new FakePaymentProvider();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(LoginCodeMailer)
     .useValue(mailer)
     .overrideProvider(LOGIN_CODE_LIMITS)
     .useValue(loginCodeLimits)
+    .overrideProvider(PAYMENT_PROVIDER)
+    .useValue(payments)
     .compile();
 
   const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
@@ -41,5 +68,5 @@ export async function startTestApp({ loginCodeLimits = [] }: Options = {}) {
   const baseUrl = await app.getUrl();
   // The app's own connection pool, for tests that set up data directly (see test/groups.ts).
   const db = app.get<Db>(DB);
-  return { app, baseUrl, mailer, db };
+  return { app, baseUrl, mailer, db, payments };
 }

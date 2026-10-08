@@ -6,11 +6,12 @@ import { ApiExceptionFilter } from "./common/api-exception.filter.js";
 import { DbModule } from "./db/db.module.js";
 import { GroupsModule } from "./groups/groups.module.js";
 import { HealthController } from "./health.controller.js";
+import { PaymentsModule } from "./payments/payments.module.js";
 import { TripsModule } from "./trips/trips.module.js";
 import { UsersModule } from "./users/users.module.js";
 
 @Module({
-  imports: [DbModule, AuthModule, UsersModule, GroupsModule, TripsModule],
+  imports: [DbModule, AuthModule, UsersModule, GroupsModule, TripsModule, PaymentsModule],
   controllers: [HealthController],
   // Registered here rather than in main.ts so tests that build the app get them too.
   providers: [

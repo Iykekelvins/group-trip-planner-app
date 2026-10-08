@@ -30,7 +30,14 @@ async function tripWithPayment() {
     .returning();
   const [payment] = await db
     .insert(payments)
-    .values({ tripId: trip!.id, userId: ada.user.id, amountRequested: 5_000_000, provider: "test", status: "succeeded" })
+    .values({
+      tripId: trip!.id,
+      userId: ada.user.id,
+      amountRequested: 5_000_000,
+      provider: "test",
+      status: "succeeded",
+      clientKey: "test",
+    })
     .returning();
   const [entry] = await db
     .insert(ledgerEntries)
