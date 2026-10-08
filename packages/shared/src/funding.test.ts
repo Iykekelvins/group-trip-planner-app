@@ -9,6 +9,7 @@ import {
   planFunding,
   scheduleFor,
   splitEqually,
+  tripProgress,
   todayIn,
 } from "./funding.js";
 
@@ -290,5 +291,45 @@ describe("memberProgress", () => {
   it("is paid once the share is covered, and shows any overpayment", () => {
     expect(progress(8_333_334, "2026-11-20")).toMatchObject({ status: "paid", remaining: 0, nextDue: null });
     expect(progress(8_500_000, "2026-11-20")).toMatchObject({ status: "paid", overpaid: 166_666 });
+  });
+});
+
+describe("tripProgress", () => {
+  const milestones = [
+    { id: "m1", label: "Deposit", dueOn: "2026-11-01", cumulativeBps: 4000 },
+    { id: "m2", label: "Balance", dueOn: "2026-12-01", cumulativeBps: FULL_BPS },
+  ];
+  const shares = [
+    { userId: "ada", name: "Ada", amount: 10_000_000 },
+    { userId: "bola", name: "Bola", amount: 10_000_000 },
+  ];
+  const progress = (paid: Record<string, number>, today = "2026-10-08") =>
+    tripProgress({ shares, milestones, paidByUser: new Map(Object.entries(paid)), today });
+
+  it("shows each milestone's group progress", () => {
+    const p = progress({ ada: 4_000_000, bola: 1_000_000 });
+    expect(p.total).toBe(20_000_000);
+    expect(p.milestones.map((m) => [m.label, m.target, m.paidTowards, m.met])).toEqual([
+      ["Deposit", 8_000_000, 5_000_000, false],
+      ["Balance", 20_000_000, 5_000_000, false],
+    ]);
+    expect(p.fullyFunded).toBe(false);
+  });
+
+  it("doesn't let one person's overpayment cover another's shortfall", () => {
+    // The pot holds ₦200,000 (the total), but Bola still owes.
+    const p = progress({ ada: 15_000_000, bola: 5_000_000 });
+    expect(p.milestones[1]).toMatchObject({ paidTowards: 15_000_000, met: false });
+    expect(p.fullyFunded).toBe(false);
+    expect(p.members.map((m) => [m.name, m.status, m.overpaid])).toEqual([
+      ["Ada", "paid", 5_000_000],
+      ["Bola", "on_track", 0],
+    ]);
+  });
+
+  it("is fully funded once everyone has paid their share", () => {
+    const p = progress({ ada: 10_000_000, bola: 10_000_000 });
+    expect(p.fullyFunded).toBe(true);
+    expect(p.milestones.every((m) => m.met)).toBe(true);
   });
 });

@@ -3,18 +3,21 @@ import {
   type ApiError,
   type FundingPlan,
   type FundingPlanInput,
+  type FundingProgress,
   planFunding,
   scheduleFor,
   type TripStatus,
   todayIn,
+  tripProgress,
   type UpdateMilestones,
   type UpdateSplit,
 } from "@trip/shared";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import type { Db, Tx } from "../db/client.js";
 import { DB } from "../db/db.module.js";
 import {
   fundingMilestones,
+  ledgerEntries,
   tripBudgetItems,
   tripCustomShares,
   tripParticipants,
@@ -109,6 +112,46 @@ export class FundingService {
     const trip = await this.trips.findInGroup(groupId, tripId, userId);
     if (PLANNING.includes(trip.status)) return planFunding(await this.loadInputs(this.db, tripId));
     return this.frozenPlan(tripId);
+  }
+
+  // Where everyone stands, once funding has started. Every number comes from the ledger. Any member can see it.
+  async getProgress(groupId: string, tripId: string, userId: string): Promise<FundingProgress> {
+    const trip = await this.trips.findInGroup(groupId, tripId, userId);
+    if (PLANNING.includes(trip.status)) {
+      throw new ConflictException({ error: "not_funding", message: "Funding hasn't started for this trip" } satisfies ApiError);
+    }
+
+    const [shares, milestones, paid, pot] = await Promise.all([
+      this.db
+        .select({ userId: users.id, name: users.name, amount: tripShares.amount })
+        .from(tripShares)
+        .innerJoin(users, eq(users.id, tripShares.userId))
+        .where(eq(tripShares.tripId, tripId)),
+      this.loadMilestones(this.db, tripId),
+      // Each member's net payments: contributions, minus any refunds, plus adjustments.
+      this.db
+        .select({ userId: ledgerEntries.userId, total: sql<string>`sum(${ledgerEntries.amount})` })
+        .from(ledgerEntries)
+        .where(eq(ledgerEntries.tripId, tripId))
+        .groupBy(ledgerEntries.userId),
+      this.db
+        .select({
+          received: sql<string>`coalesce(sum(${ledgerEntries.amount}) filter (where ${ledgerEntries.kind} = 'contribution'), 0)`,
+          fees: sql<string>`coalesce(-sum(${ledgerEntries.amount}) filter (where ${ledgerEntries.kind} = 'processing_fee'), 0)`,
+          held: sql<string>`coalesce(sum(${ledgerEntries.amount}), 0)`,
+        })
+        .from(ledgerEntries)
+        .where(eq(ledgerEntries.tripId, tripId)),
+    ]);
+    // A cancelled trip that never reached funding has nothing to show.
+    if (shares.length === 0) throw notConfirmed();
+
+    // sum() over bigint comes back as a string; trip amounts always fit a JS number exactly.
+    const paidByUser = new Map(paid.filter((p) => p.userId).map((p) => [p.userId!, Number(p.total)]));
+    return {
+      ...tripProgress({ shares, milestones, paidByUser, today: todayIn(GROUP_TIME_ZONE) }),
+      pot: { received: Number(pot[0]!.received), fees: Number(pot[0]!.fees), held: Number(pot[0]!.held) },
+    };
   }
 
   private async frozenPlan(tripId: string): Promise<FundingPlan> {

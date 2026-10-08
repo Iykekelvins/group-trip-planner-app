@@ -153,7 +153,9 @@ export class TripsService {
         .select({ status: trips.status, organiserId: trips.organiserId })
         .from(trips)
         .where(and(eq(trips.id, tripId), eq(trips.groupId, groupId)))
-        .for("update");
+        // NO KEY UPDATE, not UPDATE: still makes planning changes take turns, but doesn't block (or
+        // deadlock with) other transactions merely inserting rows that point at this trip.
+        .for("no key update");
       if (!trip) throw tripNotFound();
       if (trip.organiserId !== userId) {
         throw new ForbiddenException({ error: "forbidden", message: "Only the trip's organiser can do that" } satisfies ApiError);

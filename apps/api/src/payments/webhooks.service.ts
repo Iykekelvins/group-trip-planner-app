@@ -1,10 +1,10 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { CURRENCY } from "@trip/shared";
-import { and, eq } from "drizzle-orm";
+import { CURRENCY, checkTransition } from "@trip/shared";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db, Tx } from "../db/client.js";
 import { DB } from "../db/db.module.js";
-import { ledgerEntries, payments, webhookEvents } from "../db/schema.js";
+import { ledgerEntries, payments, trips, tripShares, webhookEvents } from "../db/schema.js";
 import { PAYMENT_PROVIDER, type PaymentEvent, type PaymentProvider, type WebhookHeaders } from "./payment-provider.js";
 
 type Outcome = "credited" | "already_credited" | "marked" | "unchanged" | "unknown_payment" | "wrong_currency" | "ignored";
@@ -57,7 +57,7 @@ export class WebhooksService {
     // same Bachs account) isn't ours to act on.
     const paymentId = event.reference && z.uuid().safeParse(event.reference).success ? event.reference : null;
     const [payment] = paymentId
-      ? await tx.select().from(payments).where(eq(payments.id, paymentId)).for("update")
+      ? await tx.select().from(payments).where(eq(payments.id, paymentId)).for("no key update")
       : [];
     if (!payment) return "unknown_payment";
 
@@ -73,6 +73,17 @@ export class WebhooksService {
 
     // Money arrived. v1 trips are single-currency: anything else needs a human, not a guess.
     if (event.currency !== CURRENCY) return "wrong_currency";
+
+    // Lock the trip BEFORE writing the ledger. Credits to the same trip then take turns, so the
+    // "is everyone paid?" check below always sees the other's committed credit. NO KEY UPDATE, not
+    // UPDATE: inserting a ledger row takes a light "key share" lock on its trip (the foreign-key
+    // check), which FOR UPDATE conflicts with. Two webhooks each holding one and waiting for the
+    // other is a deadlock; NO KEY UPDATE doesn't conflict with it.
+    const [trip] = await tx
+      .select({ status: trips.status })
+      .from(trips)
+      .where(eq(trips.id, payment.tripId))
+      .for("no key update");
 
     // The ledger first: what arrived (+). The unique (payment_id, kind) index means a payment is
     // credited once, ever. If a DIFFERENT event already credited it (e.g. "underpaid", then a later
@@ -104,6 +115,35 @@ export class WebhooksService {
         completedAt: new Date(),
       })
       .where(eq(payments.id, payment.id));
+
+    if (trip?.status === "funding") await this.markFundedIfComplete(tx, payment.tripId);
     return "credited";
+  }
+
+  // The app (the "system" actor) moves a trip to "funded" once every person has paid their full
+  // share. Must run with the trip row locked (see apply): two people's last payments credited at
+  // the same moment, each unable to see the other's credit, would both conclude "someone still
+  // owes" and the trip would never be marked funded.
+  private async markFundedIfComplete(tx: Tx, tripId: string): Promise<void> {
+    if (!checkTransition("funding", "funded", "system").ok) return;
+
+    // Compare-and-set, with "nobody still owes" checked by the database in the same statement.
+    await tx
+      .update(trips)
+      .set({ status: "funded" })
+      .where(
+        and(
+          eq(trips.id, tripId),
+          eq(trips.status, "funding"),
+          sql`not exists (
+            select 1 from ${tripShares}
+            where ${tripShares.tripId} = ${tripId}
+              and ${tripShares.amount} > coalesce((
+                select sum(${ledgerEntries.amount}) from ${ledgerEntries}
+                where ${ledgerEntries.tripId} = ${tripId} and ${ledgerEntries.userId} = ${tripShares.userId}
+              ), 0)
+          )`,
+        ),
+      );
   }
 }

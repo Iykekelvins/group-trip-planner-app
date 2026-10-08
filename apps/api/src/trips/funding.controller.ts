@@ -16,6 +16,12 @@ export class FundingController {
     return this.funding.getPlan(groupId, tripId, userId);
   }
 
+  // Where everyone stands once funding has started: each person, each milestone, and the pot.
+  @Get("progress")
+  progress(@CurrentMembership() { groupId }: Membership, @Param("tripId") tripId: string, @CurrentUserId() userId: string) {
+    return this.funding.getProgress(groupId, tripId, userId);
+  }
+
   // Validates the plan, freezes everyone's share and moves the trip to "funding".
   @Post("start")
   @HttpCode(200)

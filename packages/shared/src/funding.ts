@@ -264,3 +264,58 @@ export function memberProgress(share: Kobo, schedule: readonly ScheduleEntry[], 
     status: remaining === 0 ? "paid" : overdue > 0 ? "behind" : "on_track",
   };
 }
+
+export type TripProgress = {
+  // The sum of everyone's frozen shares: the funding target.
+  total: Kobo;
+  members: (MemberProgress & { userId: string; name: string })[];
+  milestones: {
+    milestoneId: string;
+    label: string;
+    dueOn: string;
+    // Everyone's cumulative targets for this milestone, added up.
+    target: Kobo;
+    // Counted per person, capped at their own target: one person's overpayment never hides
+    // another's shortfall.
+    paidTowards: Kobo;
+    met: boolean;
+  }[];
+  // Every person has paid their full share (not just "the pot reached the total").
+  fullyFunded: boolean;
+};
+
+// The group's view of a trip in funding: each person, and each milestone. Pure.
+export function tripProgress(input: {
+  shares: readonly { userId: string; name: string; amount: Kobo }[];
+  milestones: readonly PlannedMilestone[];
+  paidByUser: ReadonlyMap<string, Kobo>;
+  today: string;
+}): TripProgress {
+  const people = input.shares.map((s) => {
+    const schedule = scheduleFor(s.amount, input.milestones);
+    const paid = input.paidByUser.get(s.userId) ?? 0;
+    return { ...s, schedule, paid, progress: memberProgress(s.amount, schedule, paid, input.today) };
+  });
+
+  const milestones = input.milestones.map((m, i) => {
+    const target = people.reduce((sum, p) => sum + p.schedule[i]!.cumulativeTarget, 0);
+    const paidTowards = people.reduce((sum, p) => sum + Math.min(p.paid, p.schedule[i]!.cumulativeTarget), 0);
+    return { milestoneId: m.id, label: m.label, dueOn: m.dueOn, target, paidTowards, met: paidTowards === target };
+  });
+
+  return {
+    total: people.reduce((sum, p) => sum + p.amount, 0),
+    members: people
+      .map((p) => ({ userId: p.userId, name: p.name, ...p.progress }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    milestones,
+    fullyFunded: people.every((p) => p.progress.remaining === 0),
+  };
+}
+
+// What the trip page shows once funding has started.
+export type FundingProgress = TripProgress & {
+  // The money itself, from the ledger: what came in, the provider's cut, and what the pot holds now
+  // (later, minus handovers and refunds).
+  pot: { received: Kobo; fees: Kobo; held: Kobo };
+};

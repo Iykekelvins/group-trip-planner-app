@@ -31,7 +31,8 @@ export class InvitesService {
     await this.db.transaction(async (tx) => {
       // Row lock on the group: a second "new link" for the same group waits here until this
       // transaction ends, so two requests can't both revoke-then-insert and leave two live links.
-      await tx.select({ id: groups.id }).from(groups).where(eq(groups.id, groupId)).for("update");
+      // (NO KEY UPDATE: we don't change the group's id, so rows pointing at it can still be inserted.)
+      await tx.select({ id: groups.id }).from(groups).where(eq(groups.id, groupId)).for("no key update");
 
       await tx
         .update(groupInvites)
