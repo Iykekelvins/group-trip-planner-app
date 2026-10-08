@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { checkCustomSplit, checkMilestones, FULL_BPS, type Milestone, scheduleFor, splitEqually } from "./funding.js";
+import {
+  checkCustomSplit,
+  checkMilestones,
+  FULL_BPS,
+  type FundingPlanInput,
+  type Milestone,
+  planFunding,
+  scheduleFor,
+  splitEqually,
+  todayIn,
+} from "./funding.js";
 
 const people = (n: number) => Array.from({ length: n }, (_, i) => `user-${i + 1}`);
 const amounts = (shares: { amount: number }[]) => shares.map((s) => s.amount);
@@ -134,5 +144,108 @@ describe("scheduleFor", () => {
 
   it("refuses invalid milestones", () => {
     expect(() => scheduleFor(100, ms(["2026-11-01", 4000]))).toThrow("last_not_full");
+  });
+});
+
+describe("planFunding", () => {
+  // Ids chosen so user-id order (who gets leftover kobo) differs from name order (how shares are listed).
+  const ada = { userId: "b-ada", name: "Ada" };
+  const bola = { userId: "a-bola", name: "Bola" };
+  const chidi = { userId: "c-chidi", name: "Chidi" };
+
+  const base: FundingPlanInput = {
+    total: 25_000_000,
+    participants: [ada, bola, chidi],
+    splitType: "equal",
+    customShares: [],
+    milestones: [
+      { id: "m1", label: "Villa deposit", dueOn: "2026-11-01", cumulativeBps: 4000 },
+      { id: "m2", label: "Balance", dueOn: "2026-12-01", cumulativeBps: FULL_BPS },
+    ],
+    tripStartsOn: "2026-12-20",
+    today: "2026-10-08",
+  };
+
+  it("plans an equal split with schedules, ready to fund", () => {
+    const plan = planFunding(base);
+    expect(plan.problems).toEqual([]);
+    // Listed by name; the leftover kobo went to Bola (first by user id).
+    expect(plan.shares.map((s) => [s.name, s.amount])).toEqual([
+      ["Ada", 8_333_333],
+      ["Bola", 8_333_334],
+      ["Chidi", 8_333_333],
+    ]);
+    expect(plan.shares[1]!.schedule.map((e) => e.instalment)).toEqual([3_333_333, 5_000_001]);
+  });
+
+  it("uses custom amounts when they add up", () => {
+    const plan = planFunding({
+      ...base,
+      splitType: "custom",
+      customShares: [
+        { userId: ada.userId, amount: 15_000_000 },
+        { userId: bola.userId, amount: 5_000_000 },
+        { userId: chidi.userId, amount: 5_000_000 },
+      ],
+    });
+    expect(plan.problems).toEqual([]);
+    expect(plan.shares.map((s) => s.amount)).toEqual([15_000_000, 5_000_000, 5_000_000]);
+  });
+
+  it("reports by how much a custom split is off", () => {
+    const plan = planFunding({
+      ...base,
+      splitType: "custom",
+      customShares: [
+        { userId: ada.userId, amount: 10_000_000 },
+        { userId: bola.userId, amount: 10_000_000 },
+        { userId: chidi.userId, amount: 4_999_500 },
+      ],
+    });
+    expect(plan.problems).toEqual([{ code: "custom_split_mismatch", difference: -500 }]);
+    expect(plan.shares).toEqual([]);
+  });
+
+  it("notices when the people going no longer match the custom split", () => {
+    const plan = planFunding({
+      ...base,
+      participants: [ada, bola],
+      splitType: "custom",
+      customShares: [
+        { userId: ada.userId, amount: 12_500_000 },
+        { userId: chidi.userId, amount: 12_500_000 },
+      ],
+    });
+    expect(plan.problems).toEqual([{ code: "custom_split_outdated" }]);
+  });
+
+  it("needs a budget, people and milestones", () => {
+    const plan = planFunding({ ...base, total: 0, participants: [], milestones: [] });
+    expect(plan.problems.map((p) => p.code)).toEqual(["no_budget", "no_participants", "no_milestones"]);
+  });
+
+  it("wants milestones between today and the trip's start", () => {
+    const plan = planFunding({ ...base, today: "2026-11-15", tripStartsOn: "2026-11-30" });
+    expect(plan.problems).toEqual([
+      { code: "milestone_in_past", milestoneId: "m1" },
+      { code: "milestone_after_trip_start", milestoneId: "m2" },
+    ]);
+    // A milestone due today, or on the day the trip starts, is fine.
+    expect(planFunding({ ...base, today: "2026-11-01", tripStartsOn: "2026-12-01" }).problems).toEqual([]);
+  });
+
+  it("still shows shares when only the milestones need fixing", () => {
+    const plan = planFunding({ ...base, milestones: [] });
+    expect(plan.shares).toHaveLength(3);
+    expect(plan.shares.every((s) => s.schedule.length === 0)).toBe(true);
+  });
+});
+
+describe("todayIn", () => {
+  it("gives the calendar date in the group's time zone, not the server's", () => {
+    // 23:30 UTC on 31 Oct is already 1 Nov in Lagos (UTC+1).
+    const lateOctoberUtc = new Date("2026-10-31T23:30:00Z");
+    expect(todayIn("Africa/Lagos", lateOctoberUtc)).toBe("2026-11-01");
+    expect(todayIn("UTC", lateOctoberUtc)).toBe("2026-10-31");
   });
 });

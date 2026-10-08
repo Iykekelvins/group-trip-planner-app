@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { BUDGET_CATEGORIES, GROUP_ROLES, TRIP_OPTION_KINDS, TRIP_STATUSES } from "@trip/shared";
+import { BUDGET_CATEGORIES, GROUP_ROLES, SPLIT_TYPES, TRIP_OPTION_KINDS, TRIP_STATUSES } from "@trip/shared";
 import {
   bigint,
   check,
@@ -130,6 +130,7 @@ export const groupInvites = pgTable(
 );
 
 export const tripStatus = pgEnum("trip_status", TRIP_STATUSES);
+export const splitType = pgEnum("split_type", SPLIT_TYPES);
 
 export const trips = pgTable(
   "trips",
@@ -153,6 +154,8 @@ export const trips = pgTable(
     endsOn: date("ends_on", { mode: "string" }),
     // Kobo. bigint: Postgres integer tops out around ₦21m in kobo, too small for trip totals.
     estimatedCostPerPerson: bigint("estimated_cost_per_person", { mode: "number" }),
+    // How the budget is divided among the people going. Custom amounts live in trip_custom_shares.
+    splitType: splitType("split_type").notNull().default("equal"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -263,4 +266,41 @@ export const tripBudgetItems = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("trip_budget_items_trip_idx").on(t.tripId), check("trip_budget_items_amount_positive", sql`${t.amount} > 0`)],
+);
+
+// Custom split amounts while planning (only used when trips.split_type = 'custom').
+// Whether they add up to the budget is checked by the funding plan, not on save:
+// the budget may still change after the split is entered.
+export const tripCustomShares = pgTable(
+  "trip_custom_shares",
+  {
+    tripId: uuid("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // Kobo.
+    amount: bigint("amount", { mode: "number" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tripId, t.userId] }), check("trip_custom_shares_amount_not_negative", sql`${t.amount} >= 0`)],
+);
+
+// Cumulative funding deadlines: "40% by 1 Nov, 100% by 1 Dec". Saved as a whole list.
+export const fundingMilestones = pgTable(
+  "funding_milestones",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tripId: uuid("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    dueOn: date("due_on", { mode: "string" }).notNull(),
+    // Basis points of the share due by this date, cumulative: 4000 = 40%, the last is 10000.
+    cumulativeBps: integer("cumulative_bps").notNull(),
+  },
+  (t) => [
+    index("funding_milestones_trip_idx").on(t.tripId),
+    check("funding_milestones_bps_range", sql`${t.cumulativeBps} > 0 and ${t.cumulativeBps} <= 10000`),
+  ],
 );
