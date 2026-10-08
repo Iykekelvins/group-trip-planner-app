@@ -14,7 +14,7 @@
     "dev": "tsc -p tsconfig.build.json --watch",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run --dir src"
   },
   "dependencies": {
     "zod": "^4.6.5"
