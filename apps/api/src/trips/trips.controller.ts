@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Param, Post, Put, UseGuards } from "@nestjs/common";
 import {
   type ConfirmTrip,
   confirmTripSchema,
@@ -6,6 +6,8 @@ import {
   createTripSchema,
   type TransitionTrip,
   transitionTripSchema,
+  type UpdateParticipants,
+  updateParticipantsSchema,
 } from "@trip/shared";
 import { CurrentUserId } from "../auth/current-user-id.decorator.js";
 import { ZodValidationPipe } from "../common/zod-validation.pipe.js";
@@ -47,6 +49,17 @@ export class TripsController {
     @Body(new ZodValidationPipe(confirmTripSchema)) body: ConfirmTrip,
   ) {
     return this.trips.confirm(groupId, tripId, userId, body);
+  }
+
+  // Replaces the whole list of who's going (PUT: send the full list, not a change).
+  @Put(":tripId/participants")
+  updateParticipants(
+    @CurrentMembership() { groupId }: Membership,
+    @Param("tripId") tripId: string,
+    @CurrentUserId() userId: string,
+    @Body(new ZodValidationPipe(updateParticipantsSchema)) body: UpdateParticipants,
+  ) {
+    return this.trips.updateParticipants(groupId, tripId, userId, body.participantIds);
   }
 
   // Moves the trip along its lifecycle. Who may do what is decided by the state machine.

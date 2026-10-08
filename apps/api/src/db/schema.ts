@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { GROUP_ROLES, TRIP_OPTION_KINDS, TRIP_STATUSES } from "@trip/shared";
+import { BUDGET_CATEGORIES, GROUP_ROLES, TRIP_OPTION_KINDS, TRIP_STATUSES } from "@trip/shared";
 import {
   bigint,
   check,
@@ -243,4 +243,24 @@ export const itineraryItems = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("itinerary_items_trip_day_idx").on(t.tripId, t.day)],
+);
+
+export const budgetCategory = pgEnum("budget_category", BUDGET_CATEGORIES);
+
+// A trip's costs, line by line. Their sum is the funding target (calculated, never stored).
+export const tripBudgetItems = pgTable(
+  "trip_budget_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tripId: uuid("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    category: budgetCategory("category").notNull(),
+    label: text("label").notNull(),
+    // Kobo.
+    amount: bigint("amount", { mode: "number" }).notNull(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("trip_budget_items_trip_idx").on(t.tripId), check("trip_budget_items_amount_positive", sql`${t.amount} > 0`)],
 );

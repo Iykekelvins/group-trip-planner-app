@@ -47,17 +47,19 @@ export type CreateTripOption = z.infer<typeof createTripOptionSchema>;
 
 // Locks in the trip: final destination, dates and who's going. The organiser's call
 // (votes guide it; the web app pre-fills the winners).
+// Who's going. Duplicates are dropped rather than rejected: listing someone twice means the same thing.
+const participantIdsSchema = z
+  .array(z.uuid())
+  .min(1, "Pick at least one person who's going")
+  .max(100)
+  .transform((ids) => [...new Set(ids)]);
+
 export const confirmTripSchema = z
   .object({
     destination: z.string().trim().min(1).max(120),
     startsOn: z.iso.date(),
     endsOn: z.iso.date(),
-    // Duplicates are dropped rather than rejected: listing someone twice means the same thing.
-    participantIds: z
-      .array(z.uuid())
-      .min(1, "Pick at least one person who's going")
-      .max(100)
-      .transform((ids) => [...new Set(ids)]),
+    participantIds: participantIdsSchema,
   })
   .superRefine((trip, ctx) => {
     if (trip.endsOn < trip.startsOn) {
@@ -65,6 +67,10 @@ export const confirmTripSchema = z
     }
   });
 export type ConfirmTrip = z.infer<typeof confirmTripSchema>;
+
+// Changing who's going after confirmation (someone drops out, someone joins), before funding.
+export const updateParticipantsSchema = z.object({ participantIds: participantIdsSchema });
+export type UpdateParticipants = z.infer<typeof updateParticipantsSchema>;
 
 export type TripOption = {
   id: string;

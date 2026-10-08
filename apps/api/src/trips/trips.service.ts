@@ -18,7 +18,7 @@ import {
 } from "@trip/shared";
 import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import type { Db } from "../db/client.js";
+import type { Db, Tx } from "../db/client.js";
 import { DB } from "../db/db.module.js";
 import { groupMembers, groups, tripOptions, tripParticipants, trips, users } from "../db/schema.js";
 
@@ -113,18 +113,7 @@ export class TripsService {
       // Membership changes take FOR UPDATE on this row, so they wait, and nobody can leave
       // between our membership check and our insert.
       await tx.select({ id: groups.id }).from(groups).where(eq(groups.id, groupId)).for("share");
-
-      const members = await tx
-        .select({ userId: groupMembers.userId })
-        .from(groupMembers)
-        .where(and(eq(groupMembers.groupId, groupId), inArray(groupMembers.userId, participantIds)));
-      if (members.length !== participantIds.length) {
-        throw new BadRequestException({
-          error: "validation",
-          message: "Some fields are invalid",
-          issues: { participantIds: ["Everyone going must be a member of the group"] },
-        } satisfies ApiError);
-      }
+      await this.assertAllMembers(tx, groupId, participantIds);
 
       // Compare-and-set inside the transaction: if the status moved on, nothing is saved at all.
       const [updated] = await tx
@@ -138,6 +127,62 @@ export class TripsService {
     });
 
     return this.get(groupId, tripId, userId);
+  }
+
+  // Runs an organiser's planning change (budget, who's going) inside one transaction that holds:
+  //   1. the group row FOR SHARE: membership can't change underneath us;
+  //   2. the trip row FOR UPDATE: starting funding takes this same lock before freezing shares,
+  //      so a plan can't change in the middle of being frozen.
+  // The status is re-checked INSIDE the locks. Locks are always taken group-then-trip, everywhere,
+  // so two transactions can never each hold one and wait for the other (a deadlock).
+  async planningChange<T>(
+    groupId: string,
+    tripId: string,
+    userId: string,
+    allowed: readonly TripStatus[],
+    change: (tx: Tx) => Promise<T>,
+  ): Promise<T> {
+    if (!z.uuid().safeParse(tripId).success) throw tripNotFound();
+    return this.db.transaction(async (tx) => {
+      await tx.select({ id: groups.id }).from(groups).where(eq(groups.id, groupId)).for("share");
+      const [trip] = await tx
+        .select({ status: trips.status, organiserId: trips.organiserId })
+        .from(trips)
+        .where(and(eq(trips.id, tripId), eq(trips.groupId, groupId)))
+        .for("update");
+      if (!trip) throw tripNotFound();
+      if (trip.organiserId !== userId) {
+        throw new ForbiddenException({ error: "forbidden", message: "Only the trip's organiser can do that" } satisfies ApiError);
+      }
+      if (!allowed.includes(trip.status)) {
+        throw conflict("plan_locked", `This can't be changed while the trip is ${trip.status}`);
+      }
+      return change(tx);
+    });
+  }
+
+  // Replaces who's going. Only while confirmed: once funding starts, shares are frozen from this list.
+  async updateParticipants(groupId: string, tripId: string, userId: string, participantIds: string[]): Promise<TripDetail> {
+    await this.planningChange(groupId, tripId, userId, ["confirmed"], async (tx) => {
+      await this.assertAllMembers(tx, groupId, participantIds);
+      await tx.delete(tripParticipants).where(eq(tripParticipants.tripId, tripId));
+      await tx.insert(tripParticipants).values(participantIds.map((id) => ({ tripId, userId: id })));
+    });
+    return this.get(groupId, tripId, userId);
+  }
+
+  private async assertAllMembers(tx: Tx, groupId: string, userIds: string[]): Promise<void> {
+    const members = await tx
+      .select({ userId: groupMembers.userId })
+      .from(groupMembers)
+      .where(and(eq(groupMembers.groupId, groupId), inArray(groupMembers.userId, userIds)));
+    if (members.length !== userIds.length) {
+      throw new BadRequestException({
+        error: "validation",
+        message: "Some fields are invalid",
+        issues: { participantIds: ["Everyone going must be a member of the group"] },
+      } satisfies ApiError);
+    }
   }
 
   // Voting needs something to choose between: at least two options of the same kind.
