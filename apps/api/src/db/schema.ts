@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { GROUP_ROLES } from "@trip/shared";
-import { check, index, integer, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { check, index, integer, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 // Column names are spelled out in snake_case so the SQL in migrations reads like normal Postgres.
 export const users = pgTable(
@@ -95,4 +95,22 @@ export const groupMembers = pgTable(
   },
   // The primary key index serves "members of a group"; this one serves "my groups".
   (t) => [primaryKey({ columns: [t.groupId, t.userId] }), index("group_members_user_idx").on(t.userId)],
+);
+
+// Shareable invite links. Only a hash of the token is stored, like refresh tokens.
+export const groupInvites = pgTable(
+  "group_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  // At most one un-revoked link per group, enforced by the database (a backstop to the row lock).
+  (t) => [uniqueIndex("group_invites_one_active_idx").on(t.groupId).where(sql`${t.revokedAt} is null`)],
 );

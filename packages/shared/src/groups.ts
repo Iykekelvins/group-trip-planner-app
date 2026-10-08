@@ -23,6 +23,12 @@ export type GroupMember = {
   joinedAt: string;
 };
 
+// Returned once, when an admin creates a link. Only a hash is stored, so it can't be shown again.
+export type CreatedInvite = { token: string; expiresAt: string };
+
+// What anyone holding the link sees before joining: deliberately minimal (no member names).
+export type InvitePreview = { groupName: string; memberCount: number; expiresAt: string };
+
 export type GroupDetail = GroupSummary & {
   createdAt: string;
   members: GroupMember[];

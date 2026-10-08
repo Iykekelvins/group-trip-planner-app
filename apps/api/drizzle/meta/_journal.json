@@ -36,6 +36,13 @@
       "when": 1791468711389,
       "tag": "0004_opposite_argent",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1791469492002,
+      "tag": "0005_lowly_hercules",
+      "breakpoints": true
     }
   ]
 }
