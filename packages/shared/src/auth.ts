@@ -5,3 +5,14 @@ export const emailSchema = z.string().trim().toLowerCase().pipe(z.email());
 
 export const requestCodeSchema = z.object({ email: emailSchema });
 export type RequestCode = z.infer<typeof requestCodeSchema>;
+
+export const verifyCodeSchema = z.object({
+  email: emailSchema,
+  code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code"),
+  // Required only the first time (account creation); ignored for existing users.
+  name: z.string().trim().min(1).max(80).optional(),
+});
+export type VerifyCode = z.infer<typeof verifyCodeSchema>;
+
+export type AuthUser = { id: string; name: string; email: string | null };
+export type VerifyCodeResponse = { accessToken: string; user: AuthUser };

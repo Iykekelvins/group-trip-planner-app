@@ -24,8 +24,13 @@ const envSchema = z
     PORT: z.coerce.number().int().positive().default(8000),
     // .trim(): a pasted leading space once broke production.
     DATABASE_URL: z.string().trim().pipe(z.url()),
+    // Signs access tokens. Anyone holding it can forge a login as any user.
+    JWT_SECRET: z.string().trim().min(32, "Use at least 32 random characters"),
   })
   .superRefine((env, ctx) => {
+    if (env.NODE_ENV === "production" && /change.?me|example|placeholder|test/i.test(env.JWT_SECRET)) {
+      ctx.addIssue({ code: "custom", path: ["JWT_SECRET"], message: "Production needs a real random secret" });
+    }
     // verify-full = encrypted AND the server's certificate is checked. pg v9 will make "require"
     // skip the certificate check, so production insists on verify-full explicitly.
     if (env.NODE_ENV === "production" && !/[?&]sslmode=verify-full\b/.test(env.DATABASE_URL)) {

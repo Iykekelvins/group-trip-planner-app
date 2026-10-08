@@ -1,16 +1,26 @@
-import { createHash, randomInt } from "node:crypto";
-import { Inject, Injectable } from "@nestjs/common";
-import { and, eq, isNull } from "drizzle-orm";
+import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+import { BadRequestException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
+import type { ApiError, VerifyCode, VerifyCodeResponse } from "@trip/shared";
+import { and, desc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { DB } from "../db/db.module.js";
-import { loginCodes } from "../db/schema.js";
+import { loginCodes, users } from "../db/schema.js";
 import { LoginCodeMailer } from "./login-code-mailer.js";
+import { signAccessToken } from "./tokens.js";
 
 const CODE_TTL_MS = 10 * 60 * 1000;
+const MAX_ATTEMPTS = 5;
 
 export function hashCode(code: string): string {
   return createHash("sha256").update(code).digest("hex");
 }
+
+// Wrong, expired, used up or locked all look the same from outside: no hints for an attacker.
+const invalidCode = () =>
+  new UnauthorizedException({
+    error: "invalid_code",
+    message: "That code is wrong or has expired",
+  } satisfies ApiError);
 
 @Injectable()
 export class AuthService {
@@ -35,5 +45,64 @@ export class AuthService {
     });
 
     await this.mailer.sendLoginCode(email, code);
+  }
+
+  async verifyCode({ email, code, name }: VerifyCode): Promise<VerifyCodeResponse> {
+    // 1. Claim an attempt BEFORE comparing. One atomic UPDATE checks the code is the newest,
+    //    unused, unexpired and under the attempt limit, and counts the attempt. Ten parallel
+    //    guesses can't all slip in before the counter moves.
+    const newestCode = this.db
+      .select({ id: loginCodes.id })
+      .from(loginCodes)
+      .where(and(eq(loginCodes.email, email), isNull(loginCodes.consumedAt)))
+      .orderBy(desc(loginCodes.createdAt))
+      .limit(1);
+    const [claimed] = await this.db
+      .update(loginCodes)
+      .set({ attempts: sql`${loginCodes.attempts} + 1` })
+      .where(
+        and(
+          inArray(loginCodes.id, newestCode),
+          lt(loginCodes.attempts, MAX_ATTEMPTS),
+          gt(loginCodes.expiresAt, new Date()),
+        ),
+      )
+      .returning({ id: loginCodes.id, codeHash: loginCodes.codeHash });
+    if (!claimed) throw invalidCode();
+
+    // 2. Constant-time comparison: how long it takes doesn't reveal how much of the guess matched.
+    const matches = timingSafeEqual(Buffer.from(claimed.codeHash, "hex"), Buffer.from(hashCode(code), "hex"));
+    if (!matches) throw invalidCode();
+
+    // 3. Use up the code and find or create the user, all or nothing.
+    const user = await this.db.transaction(async (tx) => {
+      const [existing] = await tx.select().from(users).where(eq(users.email, email));
+      // Checked only after a correct code, so it can't be used to discover who has an account.
+      // The code stays unused, so the person can retry with their name.
+      if (!existing && !name) {
+        throw new BadRequestException({
+          error: "validation",
+          message: "Tell us your name to finish signing up",
+          issues: { name: ["Required for new accounts"] },
+        } satisfies ApiError);
+      }
+
+      // "WHERE consumed_at IS NULL": if two requests race with the same correct code, only one wins.
+      const [consumed] = await tx
+        .update(loginCodes)
+        .set({ consumedAt: new Date() })
+        .where(and(eq(loginCodes.id, claimed.id), isNull(loginCodes.consumedAt)))
+        .returning({ id: loginCodes.id });
+      if (!consumed) throw invalidCode();
+
+      if (existing) return existing;
+      const [created] = await tx.insert(users).values({ email, name: name! }).returning();
+      return created!;
+    });
+
+    return {
+      accessToken: await signAccessToken(user.id),
+      user: { id: user.id, name: user.name, email: user.email },
+    };
   }
 }
