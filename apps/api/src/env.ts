@@ -1,8 +1,11 @@
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 // Local dev reads apps/api/.env. On Render there's no file; the dashboard sets real env vars.
+// Resolved from this file (src/ or dist/ -> apps/api/.env), not the current folder,
+// so scripts work no matter where they're run from.
 try {
-  process.loadEnvFile();
+  process.loadEnvFile(fileURLToPath(new URL("../.env", import.meta.url)));
 } catch (error) {
   if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 }
