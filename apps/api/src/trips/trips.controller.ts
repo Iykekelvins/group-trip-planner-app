@@ -1,5 +1,5 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from "@nestjs/common";
-import { type CreateTrip, createTripSchema } from "@trip/shared";
+import { Body, Controller, Get, HttpCode, Param, Post, UseGuards } from "@nestjs/common";
+import { type CreateTrip, createTripSchema, type TransitionTrip, transitionTripSchema } from "@trip/shared";
 import { CurrentUserId } from "../auth/current-user-id.decorator.js";
 import { ZodValidationPipe } from "../common/zod-validation.pipe.js";
 import { CurrentMembership } from "../groups/current-membership.decorator.js";
@@ -29,5 +29,17 @@ export class TripsController {
   @Get(":tripId")
   get(@CurrentMembership() { groupId }: Membership, @Param("tripId") tripId: string, @CurrentUserId() userId: string) {
     return this.trips.get(groupId, tripId, userId);
+  }
+
+  // Moves the trip along its lifecycle. Who may do what is decided by the state machine.
+  @Post(":tripId/status")
+  @HttpCode(200)
+  changeStatus(
+    @CurrentMembership() { groupId }: Membership,
+    @Param("tripId") tripId: string,
+    @CurrentUserId() userId: string,
+    @Body(new ZodValidationPipe(transitionTripSchema)) body: TransitionTrip,
+  ) {
+    return this.trips.changeStatus(groupId, tripId, userId, body.to);
   }
 }

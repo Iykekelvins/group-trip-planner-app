@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { GROUP_ROLES, TRIP_STATUSES } from "@trip/shared";
+import { GROUP_ROLES, TRIP_OPTION_KINDS, TRIP_STATUSES } from "@trip/shared";
 import {
   bigint,
   check,
@@ -159,4 +159,49 @@ export const trips = pgTable(
     check("trips_dates_in_order", sql`${t.endsOn} >= ${t.startsOn}`),
     check("trips_cost_not_negative", sql`${t.estimatedCostPerPerson} >= 0`),
   ],
+);
+
+export const tripOptionKind = pgEnum("trip_option_kind", TRIP_OPTION_KINDS);
+
+// Candidate destinations and date ranges for a trip.
+export const tripOptions = pgTable(
+  "trip_options",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tripId: uuid("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    kind: tripOptionKind("kind").notNull(),
+    label: text("label"),
+    startsOn: date("starts_on", { mode: "string" }),
+    endsOn: date("ends_on", { mode: "string" }),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("trip_options_trip_idx").on(t.tripId),
+    // Each kind carries exactly its own fields: a destination has a label and no dates,
+    // a date range has both dates (in order) and no label.
+    check(
+      "trip_options_shape",
+      sql`(${t.kind} = 'destination' and ${t.label} is not null and ${t.startsOn} is null and ${t.endsOn} is null)
+       or (${t.kind} = 'dates' and ${t.label} is null and ${t.startsOn} is not null and ${t.endsOn} >= ${t.startsOn})`,
+    ),
+  ],
+);
+
+// Approval voting: one row per (option, voter). A member may vote for any number of options;
+// the primary key makes voting twice for the same option impossible.
+export const tripVotes = pgTable(
+  "trip_votes",
+  {
+    optionId: uuid("option_id")
+      .notNull()
+      .references(() => tripOptions.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.optionId, t.userId] })],
 );

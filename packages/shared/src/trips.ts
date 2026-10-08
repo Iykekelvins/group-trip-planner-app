@@ -25,6 +25,38 @@ export const createTripSchema = z.object({
 });
 export type CreateTrip = z.infer<typeof createTripSchema>;
 
+export const transitionTripSchema = z.object({ to: z.enum(TRIP_STATUSES) });
+export type TransitionTrip = z.infer<typeof transitionTripSchema>;
+
+export const TRIP_OPTION_KINDS = ["destination", "dates"] as const;
+export type TripOptionKind = (typeof TRIP_OPTION_KINDS)[number];
+
+// A candidate destination, or a candidate date range, for members to vote on.
+export const createTripOptionSchema = z
+  .discriminatedUnion("kind", [
+    z.object({ kind: z.literal("destination"), label: z.string().trim().min(1).max(120) }),
+    z.object({ kind: z.literal("dates"), startsOn: z.iso.date(), endsOn: z.iso.date() }),
+  ])
+  .superRefine((option, ctx) => {
+    // ISO dates ("2026-12-01") compare correctly as plain strings.
+    if (option.kind === "dates" && option.endsOn < option.startsOn) {
+      ctx.addIssue({ code: "custom", path: ["endsOn"], message: "The trip can't end before it starts" });
+    }
+  });
+export type CreateTripOption = z.infer<typeof createTripOptionSchema>;
+
+export type TripOption = {
+  id: string;
+  kind: TripOptionKind;
+  label: string | null;
+  startsOn: string | null;
+  endsOn: string | null;
+  voteCount: number;
+  votedByMe: boolean;
+  // Votes are open: friends see who wants what.
+  voters: { id: string; name: string }[];
+};
+
 export type TripSummary = {
   id: string;
   title: string;
