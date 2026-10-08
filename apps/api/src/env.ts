@@ -33,6 +33,8 @@ const envSchema = z
     // Bachs API. Optional outside production (tests use a fake provider); sandbox by default.
     BACHS_SECRET_KEY: z.string().trim().min(1).optional(),
     BACHS_BASE_URL: z.string().trim().pipe(z.url()).default("https://sandbox-api.bachs.io"),
+    // Verifies Bachs' webhook deliveries (from the webhook endpoint's page in Bachs' dashboard).
+    BACHS_WEBHOOK_SECRET: z.string().trim().min(1).optional(),
     // Signs access tokens. Anyone holding it can forge a login as any user.
     JWT_SECRET: z.string().trim().min(32, "Use at least 32 random characters"),
   })
@@ -40,6 +42,9 @@ const envSchema = z
     if (env.NODE_ENV === "production") {
       if (!env.BACHS_SECRET_KEY) {
         ctx.addIssue({ code: "custom", path: ["BACHS_SECRET_KEY"], message: "Production needs the Bachs secret key" });
+      }
+      if (!env.BACHS_WEBHOOK_SECRET) {
+        ctx.addIssue({ code: "custom", path: ["BACHS_WEBHOOK_SECRET"], message: "Production needs the Bachs webhook secret" });
       }
       if (!env.WEB_URL.startsWith("https://")) {
         ctx.addIssue({ code: "custom", path: ["WEB_URL"], message: "Production needs an https web address" });

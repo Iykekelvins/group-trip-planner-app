@@ -7,6 +7,8 @@ process.env.DATABASE_URL ??= "postgres://trip:trip@127.0.0.1:5499/trip_test";
 // Test-only value, not a real secret: tests never need your dev secret.
 // Set here (not in test.env) so global setup in the main process sees it too.
 process.env.JWT_SECRET ??= "test-only-jwt-secret-not-used-anywhere-else";
+// Test-only: tests sign their own webhook deliveries with this, exactly as Bachs would.
+process.env.BACHS_WEBHOOK_SECRET ??= "whsec_test_only_not_a_real_secret";
 // Tests act as one proxy in front of the API, so they can send X-Forwarded-For to simulate
 // requests from different IPs (that's how Render's proxy delivers the real client IP).
 process.env.TRUST_PROXY_HOPS ??= "1";

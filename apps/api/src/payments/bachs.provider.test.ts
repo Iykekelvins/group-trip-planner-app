@@ -30,7 +30,7 @@ const ok = () =>
 describe("BachsProvider.createCheckout", () => {
   it("sends the amount as a decimal string, with our payment id as reference and idempotency key", async () => {
     const { fn, calls } = fakeFetch(ok());
-    const checkout = await new BachsProvider("sk_sandbox_test", "https://sandbox-api.bachs.io", fn).createCheckout(input);
+    const checkout = await new BachsProvider("sk_sandbox_test", "https://sandbox-api.bachs.io", "whsec", fn).createCheckout(input);
 
     expect(checkout).toEqual({ checkoutId: "chk_123", checkoutUrl: "https://sandbox-checkout.bachs.io/c/abc" });
     const [call] = calls;
@@ -48,7 +48,7 @@ describe("BachsProvider.createCheckout", () => {
 
   it("treats network failures and 5xx/409 as retryable, other refusals as not", async () => {
     const attempt = (response: Response | Error) =>
-      new BachsProvider("k", "https://x", fakeFetch(response).fn).createCheckout(input).catch((e: unknown) => e);
+      new BachsProvider("k", "https://x", "whsec", fakeFetch(response).fn).createCheckout(input).catch((e: unknown) => e);
 
     for (const [response, retryable] of [
       [new Error("socket hang up"), true],
@@ -64,6 +64,6 @@ describe("BachsProvider.createCheckout", () => {
 
   it("refuses a response missing the fields we need", async () => {
     const { fn } = fakeFetch(new Response(JSON.stringify({ checkout_id: "chk_1" }), { status: 201 }));
-    await expect(new BachsProvider("k", "https://x", fn).createCheckout(input)).rejects.toBeInstanceOf(PaymentProviderError);
+    await expect(new BachsProvider("k", "https://x", "whsec", fn).createCheckout(input)).rejects.toBeInstanceOf(PaymentProviderError);
   });
 });

@@ -13,6 +13,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -415,4 +416,23 @@ export const ledgerEntries = pgTable(
     // Contributions and refunds belong to a member.
     check("ledger_entries_member", sql`${t.kind} not in ('contribution', 'refund') or ${t.userId} is not null`),
   ],
+);
+
+// Every webhook delivery we've acted on, by the provider's event id. Recorded in the SAME
+// transaction as acting on it: a duplicate delivery hits the unique key and changes nothing, and
+// if acting on it fails, the record rolls back too, so the provider's retry gets a clean second try.
+export const webhookEvents = pgTable(
+  "webhook_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    provider: text("provider").notNull(),
+    eventId: text("event_id").notNull(),
+    type: text("type").notNull(),
+    // What we did with it: "credited", "ignored", "unknown_payment"... for the audit trail.
+    outcome: text("outcome").notNull(),
+    // The verified payload, kept for reconciliation and debugging.
+    payload: jsonb("payload").notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("webhook_events_provider_event").on(t.provider, t.eventId)],
 );

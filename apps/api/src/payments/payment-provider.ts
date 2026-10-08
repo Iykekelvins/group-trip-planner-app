@@ -18,9 +18,32 @@ export type CreateCheckoutInput = {
 
 export type Checkout = { checkoutId: string; checkoutUrl: string };
 
+// A provider's webhook, translated into what our app cares about. Provider-specific shapes stop here.
+export type PaymentEvent = { eventId: string; type: string } & (
+  | {
+      kind: "payment_succeeded";
+      // Our payment id, as we sent it. Null if the provider didn't echo it back.
+      reference: string | null;
+      providerPaymentId: string | null;
+      // What actually arrived, which can differ from what we asked for (bank transfers).
+      amountPaid: Kobo;
+      currency: string;
+      // The provider's cut. Null when the provider hasn't settled on it yet.
+      fee: Kobo | null;
+    }
+  | { kind: "payment_failed"; reference: string | null }
+  | { kind: "checkout_expired"; reference: string | null }
+  // Events we don't act on (subscriptions, payouts...). Acknowledged so the provider stops sending.
+  | { kind: "ignored" }
+);
+
+export type WebhookHeaders = Record<string, string | string[] | undefined>;
+
 export interface PaymentProvider {
   readonly name: string;
   createCheckout(input: CreateCheckoutInput): Promise<Checkout>;
+  // Verifies the delivery really came from the provider, then translates it. Throws WebhookError.
+  parseWebhook(rawBody: Buffer, headers: WebhookHeaders, now?: Date): PaymentEvent;
 }
 
 // The provider couldn't be reached or refused the request. Safe to retry with the same reference.
@@ -32,3 +55,7 @@ export class PaymentProviderError extends Error {
     super(message);
   }
 }
+
+// A delivery we must refuse: bad signature, too old, or unreadable. Retrying the same delivery
+// won't fix it, so this becomes a 400 (and the provider stops retrying it).
+export class WebhookError extends Error {}

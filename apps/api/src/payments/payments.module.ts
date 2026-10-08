@@ -4,24 +4,32 @@ import { TripsModule } from "../trips/trips.module.js";
 import { BachsProvider } from "./bachs.provider.js";
 import { ContributionsController } from "./contributions.controller.js";
 import { ContributionsService } from "./contributions.service.js";
-import { type PaymentProvider, PAYMENT_PROVIDER, PaymentProviderError } from "./payment-provider.js";
+import { PAYMENT_PROVIDER, type PaymentProvider, PaymentProviderError, WebhookError } from "./payment-provider.js";
+import { WebhooksController } from "./webhooks.controller.js";
+import { WebhooksService } from "./webhooks.service.js";
 
-// Without a key (local dev before setup), paying fails clearly instead of calling Bachs unauthenticated.
-// Production refuses to boot without a key (see env.ts).
+// Without keys (local dev before setup), payments and webhooks fail clearly instead of calling Bachs
+// unauthenticated or accepting unverifiable deliveries. Production refuses to boot without them.
 const unconfigured: PaymentProvider = {
   name: "unconfigured",
   createCheckout: () => Promise.reject(new PaymentProviderError("BACHS_SECRET_KEY is not set", false)),
+  parseWebhook: () => {
+    throw new WebhookError("BACHS_WEBHOOK_SECRET is not set");
+  },
 };
 
 @Module({
   imports: [TripsModule],
-  controllers: [ContributionsController],
+  controllers: [ContributionsController, WebhooksController],
   providers: [
     ContributionsService,
+    WebhooksService,
     {
       provide: PAYMENT_PROVIDER,
       useFactory: (): PaymentProvider =>
-        env.BACHS_SECRET_KEY ? new BachsProvider(env.BACHS_SECRET_KEY, env.BACHS_BASE_URL) : unconfigured,
+        env.BACHS_SECRET_KEY && env.BACHS_WEBHOOK_SECRET
+          ? new BachsProvider(env.BACHS_SECRET_KEY, env.BACHS_BASE_URL, env.BACHS_WEBHOOK_SECRET)
+          : unconfigured,
     },
   ],
 })

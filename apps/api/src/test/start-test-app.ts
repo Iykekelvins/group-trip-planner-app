@@ -4,7 +4,17 @@ import { AppModule } from "../app.module.js";
 import { LOGIN_CODE_LIMITS, type RateLimit } from "../auth/login-code-limits.js";
 import { LoginCodeMailer } from "../auth/login-code-mailer.js";
 import { configureApp } from "../configure-app.js";
-import { type Checkout, type CreateCheckoutInput, PAYMENT_PROVIDER, type PaymentProvider, PaymentProviderError } from "../payments/payment-provider.js";
+import { BachsProvider } from "../payments/bachs.provider.js";
+import {
+  type Checkout,
+  type CreateCheckoutInput,
+  PAYMENT_PROVIDER,
+  type PaymentEvent,
+  type PaymentProvider,
+  PaymentProviderError,
+  type WebhookHeaders,
+} from "../payments/payment-provider.js";
+import { env } from "../env.js";
 import type { Db } from "../db/client.js";
 import { DB } from "../db/db.module.js";
 
@@ -22,9 +32,18 @@ export class CapturingMailer {
 // user. (Per user, not a global "fail next": tests run concurrently, and a shared flag would be
 // consumed by whichever test's request happened to arrive first.)
 export class FakePaymentProvider implements PaymentProvider {
-  readonly name = "fake";
+  // Same name as the real one: webhook events are recorded under the provider they came from.
+  readonly name = "bachs";
   readonly calls: CreateCheckoutInput[] = [];
   private readonly failOnceFor = new Set<string>();
+
+  // Webhooks go through the REAL Bachs verification and parsing, with the test secret: tests sign
+  // deliveries exactly as Bachs does (see test/webhooks.ts).
+  private readonly bachs = new BachsProvider("sk_unused", "https://unused.invalid", env.BACHS_WEBHOOK_SECRET!);
+
+  parseWebhook(rawBody: Buffer, headers: WebhookHeaders, now?: Date): PaymentEvent {
+    return this.bachs.parseWebhook(rawBody, headers, now);
+  }
 
   failNextCheckoutFor(userId: string): void {
     this.failOnceFor.add(userId);
@@ -62,7 +81,7 @@ export async function startTestApp({ loginCodeLimits = [] }: Options = {}) {
     .useValue(payments)
     .compile();
 
-  const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
+  const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false, rawBody: true });
   configureApp(app);
   await app.listen(0, "127.0.0.1");
   const baseUrl = await app.getUrl();
