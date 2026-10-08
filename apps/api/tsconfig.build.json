@@ -1,5 +1,6 @@
 {
-  // `nest build` uses this file: tests stay out of dist/. tsconfig.json includes them for type-checking and linting.
+  // `nest build` uses this file: tests and test helpers stay out of dist/.
+  // tsconfig.json includes them for type-checking and linting.
   "extends": "./tsconfig.json",
-  "exclude": ["src/**/*.test.ts"]
+  "exclude": ["src/**/*.test.ts", "src/test/**"]
 }

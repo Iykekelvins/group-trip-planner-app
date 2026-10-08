@@ -1,13 +1,19 @@
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
-// Local dev reads apps/api/.env. On Render there's no file; the dashboard sets real env vars.
-// Resolved from this file (src/ or dist/ -> apps/api/.env), not the current folder,
-// so scripts work no matter where they're run from.
+// Local dev reads apps/api/.env. On Render there's no file; the dashboard sets real env vars,
+// and variables already set always win over the file.
+// Tests (Vitest sets VITEST) read .env.test instead, so they can never touch the dev database.
+// Resolved from this file (src/ or dist/ -> apps/api/), not the current folder.
+const isTest = Boolean(process.env.VITEST);
+const envFile = isTest ? ".env.test" : ".env";
 try {
-  process.loadEnvFile(fileURLToPath(new URL("../.env", import.meta.url)));
+  process.loadEnvFile(fileURLToPath(new URL(`../${envFile}`, import.meta.url)));
 } catch (error) {
   if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  if (isTest && !process.env.DATABASE_URL) {
+    throw new Error("Tests need apps/api/.env.test pointing at the Neon test branch", { cause: error });
+  }
 }
 
 // Every env var the API reads is declared here and checked once at startup.
