@@ -1,6 +1,9 @@
-import { Test, type TestingModuleBuilder } from "@nestjs/testing";
+import type { NestExpressApplication } from "@nestjs/platform-express";
+import { Test } from "@nestjs/testing";
 import { AppModule } from "../app.module.js";
+import { LOGIN_CODE_LIMITS, type RateLimit } from "../auth/login-code-limits.js";
 import { LoginCodeMailer } from "../auth/login-code-mailer.js";
+import { configureApp } from "../configure-app.js";
 
 // Stands in for email: remembers the last code "sent" to each address so tests can log in.
 export class CapturingMailer {
@@ -12,18 +15,26 @@ export class CapturingMailer {
   }
 }
 
+type Options = {
+  // Rate limits are off by default: tests log in often, from one IP, into a shared database.
+  // Rate-limit tests pass their own.
+  loginCodeLimits?: RateLimit[];
+};
+
 // Boots the real app on a random free port, so tests send real HTTP requests
 // through routing, pipes, guards and the error filter, exactly like production.
-// Only the mailer is swapped out.
-export async function startTestApp(override?: (builder: TestingModuleBuilder) => TestingModuleBuilder) {
+// Only the mailer (and, by default, rate limits) are swapped out.
+export async function startTestApp({ loginCodeLimits = [] }: Options = {}) {
   const mailer = new CapturingMailer();
-  let builder = Test.createTestingModule({ imports: [AppModule] })
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(LoginCodeMailer)
-    .useValue(mailer);
-  if (override) builder = override(builder);
+    .useValue(mailer)
+    .overrideProvider(LOGIN_CODE_LIMITS)
+    .useValue(loginCodeLimits)
+    .compile();
 
-  const moduleRef = await builder.compile();
-  const app = moduleRef.createNestApplication({ logger: false });
+  const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
+  configureApp(app);
   await app.listen(0, "127.0.0.1");
   const baseUrl = await app.getUrl();
   return { app, baseUrl, mailer };

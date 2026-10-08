@@ -1,10 +1,18 @@
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
-import { BadRequestException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
+import {
+  BadRequestException,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Injectable,
+  UnauthorizedException,
+} from "@nestjs/common";
 import type { ApiError, AuthTokens, VerifyCode, VerifyCodeResponse } from "@trip/shared";
 import { and, desc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
-import type { Db } from "../db/client.js";
+import type { Db, Tx } from "../db/client.js";
 import { DB } from "../db/db.module.js";
-import { loginCodes, users } from "../db/schema.js";
+import { loginCodeRequests, loginCodes, users } from "../db/schema.js";
+import { describeWindow, LOGIN_CODE_LIMITS, type RateLimit } from "./login-code-limits.js";
 import { LoginCodeMailer } from "./login-code-mailer.js";
 import { RefreshTokensService } from "./refresh-tokens.service.js";
 import { signAccessToken } from "./tokens.js";
@@ -29,15 +37,33 @@ export class AuthService {
     @Inject(DB) private readonly db: Db,
     private readonly mailer: LoginCodeMailer,
     private readonly refreshTokens: RefreshTokensService,
+    @Inject(LOGIN_CODE_LIMITS) private readonly limits: RateLimit[],
   ) {}
 
-  async requestCode(email: string): Promise<void> {
+  async requestCode(email: string, ip: string): Promise<void> {
     // randomInt is cryptographically secure and uniform; Math.random() is neither.
     const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
 
-    // Only the newest code works: older unused codes for this email are removed in the same
-    // transaction, so there's never a moment with two valid codes.
     await this.db.transaction(async (tx) => {
+      // Lock this email until the transaction ends. Parallel requests for the same email queue up
+      // here, so they can't all count "0 so far" and slip past the limit together.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${email}))`);
+
+      const exceeded = await this.exceededLimit(tx, email, ip);
+      if (exceeded) {
+        throw new HttpException(
+          {
+            error: "rate_limited",
+            message: `Too many code requests. Try again in ${describeWindow(exceeded.windowSeconds)}.`,
+          } satisfies ApiError,
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+      // Only accepted requests are logged, so being blocked doesn't extend the block.
+      await tx.insert(loginCodeRequests).values({ email, ip });
+
+      // Only the newest code works: older unused codes for this email are removed in the same
+      // transaction, so there's never a moment with two valid codes.
       await tx.delete(loginCodes).where(and(eq(loginCodes.email, email), isNull(loginCodes.consumedAt)));
       await tx.insert(loginCodes).values({
         email,
@@ -47,6 +73,28 @@ export class AuthService {
     });
 
     await this.mailer.sendLoginCode(email, code);
+  }
+
+  // Counts this email's and IP's recent requests for every limit in one query (one round trip),
+  // using the database clock so app servers with drifting clocks can't skew the windows.
+  private async exceededLimit(tx: Tx, email: string, ip: string): Promise<RateLimit | undefined> {
+    if (this.limits.length === 0) return undefined;
+    const longestWindow = Math.max(...this.limits.map((l) => l.windowSeconds));
+
+    const counts = this.limits.map(
+      (limit, i) =>
+        sql`count(*) filter (where ${limit.scope === "email" ? sql`email = ${email}` : sql`ip = ${ip}`}
+          and created_at > now() - make_interval(secs => ${limit.windowSeconds}))::int as ${sql.identifier(`c${i}`)}`,
+    );
+    const { rows } = await tx.execute<Record<string, number>>(sql`
+      select ${sql.join(counts, sql`, `)}
+      from ${loginCodeRequests}
+      where (email = ${email} or ip = ${ip})
+        and created_at > now() - make_interval(secs => ${longestWindow})
+    `);
+
+    const row = rows[0] ?? {};
+    return this.limits.find((limit, i) => (row[`c${i}`] ?? 0) >= limit.max);
   }
 
   async verifyCode({ email, code, name }: VerifyCode): Promise<VerifyCodeResponse> {

@@ -33,6 +33,22 @@ export const loginCodes = pgTable(
   (t) => [index("login_codes_email_idx").on(t.email)],
 );
 
+// A log of accepted login-code requests, used only to enforce rate limits (per email and per IP).
+// Kept in Postgres, not memory: Render's free tier restarts often, which would reset in-memory counters.
+export const loginCodeRequests = pgTable(
+  "login_code_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: text("email").notNull(),
+    ip: text("ip").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("login_code_requests_email_idx").on(t.email, t.createdAt),
+    index("login_code_requests_ip_idx").on(t.ip, t.createdAt),
+  ],
+);
+
 // One row per refresh token. Each is used once and replaced by a new one (rotation).
 // All tokens from one login share a family_id, so a stolen-and-reused token can cancel the whole login.
 export const refreshTokens = pgTable(

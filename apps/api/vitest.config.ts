@@ -3,6 +3,9 @@ import { defineConfig } from "vitest/config";
 // Test-only value, not a real secret: tests never need your dev secret.
 // Set here (not in test.env) so global setup in the main process sees it too.
 process.env.JWT_SECRET ??= "test-only-jwt-secret-not-used-anywhere-else";
+// Tests act as one proxy in front of the API, so they can send X-Forwarded-For to simulate
+// requests from different IPs (that's how Render's proxy delivers the real client IP).
+process.env.TRUST_PROXY_HOPS ??= "1";
 
 export default defineConfig({
   test: {

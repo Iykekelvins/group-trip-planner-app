@@ -24,6 +24,9 @@ const envSchema = z
     PORT: z.coerce.number().int().positive().default(8000),
     // .trim(): a pasted leading space once broke production.
     DATABASE_URL: z.string().trim().pipe(z.url()),
+    // How many proxies sit in front of the API and add X-Forwarded-For (Render: confirm at deploy).
+    // 0 = use the direct connection's IP. Too high lets clients fake their IP, so it's never a guess.
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
     // Signs access tokens. Anyone holding it can forge a login as any user.
     JWT_SECRET: z.string().trim().min(32, "Use at least 32 random characters"),
   })
