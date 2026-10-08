@@ -1,5 +1,9 @@
 import { defineConfig } from "vitest/config";
 
+// Tests use the local Postgres from docker-compose.yml (`docker compose up -d`), so they don't
+// depend on the network. To run against a Neon branch instead, set DATABASE_URL in your shell:
+// variables already set win over these defaults.
+process.env.DATABASE_URL ??= "postgres://trip:trip@127.0.0.1:5499/trip_test";
 // Test-only value, not a real secret: tests never need your dev secret.
 // Set here (not in test.env) so global setup in the main process sees it too.
 process.env.JWT_SECRET ??= "test-only-jwt-secret-not-used-anywhere-else";
@@ -11,7 +15,7 @@ export default defineConfig({
   test: {
     dir: "src",
     globalSetup: ["src/test/global-setup.ts"],
-    // Integration tests make several round trips to Neon (Frankfurt) each; 5s (the default) is too tight.
+    // Generous for when DATABASE_URL points at Neon; local runs are far quicker than this.
     testTimeout: 30_000,
     // beforeAll boots a whole Nest app per file; with many files starting in parallel, 10s
     // (the default) isn't always enough.

@@ -3,7 +3,8 @@ import { z } from "zod";
 
 // Local dev reads apps/api/.env. On Render there's no file; the dashboard sets real env vars,
 // and variables already set always win over the file.
-// Tests (Vitest sets VITEST) read .env.test instead, so they can never touch the dev database.
+// Tests (Vitest sets VITEST) never read .env, so they can never touch the dev database: they use the
+// local Docker Postgres set in vitest.config.ts, or .env.test / the shell to point elsewhere.
 // Resolved from this file (src/ or dist/ -> apps/api/), not the current folder.
 const isTest = Boolean(process.env.VITEST);
 const envFile = isTest ? ".env.test" : ".env";

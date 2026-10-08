@@ -1,0 +1,27 @@
+# Local Postgres for the API's tests: `docker compose up -d`, then `pnpm test`.
+# Development and production use Neon; this exists so test runs don't depend on the network.
+services:
+  test-db:
+    # Same version as Neon (checked: `show server_version` on the dev branch says 18.6), so behaviour
+    # and even error wording match. Re-check when Neon upgrades.
+    image: postgres:18-alpine
+    ports:
+      # 5499, not 5432, to stay out of the way of any other local Postgres.
+      - "127.0.0.1:5499:5432"
+    environment:
+      # Local-only throwaway credentials: this database holds nothing but test data.
+      POSTGRES_USER: trip
+      POSTGRES_PASSWORD: trip
+      POSTGRES_DB: trip_test
+    # Test data lives in RAM: fast, and a container restart starts from empty.
+    # (Postgres 18 images keep data under /var/lib/postgresql, not .../data as older ones did.)
+    tmpfs:
+      - /var/lib/postgresql
+    # Skip crash-safety work (flushing every commit to disk). Fine for disposable test data,
+    # NEVER for a database holding anything real.
+    command: postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trip -d trip_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
