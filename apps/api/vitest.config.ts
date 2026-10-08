@@ -8,5 +8,7 @@ export default defineConfig({
   test: {
     dir: "src",
     globalSetup: ["src/test/global-setup.ts"],
+    // Integration tests make several round trips to Neon (Frankfurt) each; 5s (the default) is too tight.
+    testTimeout: 30_000,
   },
 });

@@ -14,5 +14,9 @@ export const verifyCodeSchema = z.object({
 });
 export type VerifyCode = z.infer<typeof verifyCodeSchema>;
 
+export const refreshTokenSchema = z.object({ refreshToken: z.string().min(1).max(200) });
+export type RefreshTokenBody = z.infer<typeof refreshTokenSchema>;
+
+export type AuthTokens = { accessToken: string; refreshToken: string };
 export type AuthUser = { id: string; name: string; email: string | null };
-export type VerifyCodeResponse = { accessToken: string; user: AuthUser };
+export type VerifyCodeResponse = AuthTokens & { user: AuthUser };

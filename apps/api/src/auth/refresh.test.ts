@@ -1,0 +1,139 @@
+import { randomUUID } from "node:crypto";
+import type { INestApplication } from "@nestjs/common";
+import type { AuthTokens, VerifyCodeResponse } from "@trip/shared";
+import { eq } from "drizzle-orm";
+import { jwtVerify } from "jose";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Db } from "../db/client.js";
+import { DB } from "../db/db.module.js";
+import { refreshTokens } from "../db/schema.js";
+import { env } from "../env.js";
+import { type CapturingMailer, startTestApp } from "../test/start-test-app.js";
+
+let app: INestApplication;
+let baseUrl: string;
+let mailer: CapturingMailer;
+let db: Db;
+
+beforeAll(async () => {
+  ({ app, baseUrl, mailer } = await startTestApp());
+  db = app.get<Db>(DB);
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+function post(path: string, body: unknown) {
+  return fetch(`${baseUrl}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+async function login(): Promise<VerifyCodeResponse> {
+  const email = `user-${randomUUID()}@example.com`;
+  await post("/auth/code", { email });
+  const res = await post("/auth/verify", { email, code: mailer.codes.get(email), name: "Ada" });
+  return (await res.json()) as VerifyCodeResponse;
+}
+
+const refresh = (refreshToken: string) => post("/auth/refresh", { refreshToken });
+
+describe("POST /auth/refresh", () => {
+  it("swaps a refresh token for a new access token and a new refresh token", async () => {
+    const session = await login();
+
+    const res = await refresh(session.refreshToken);
+    expect(res.status).toBe(200);
+    const tokens = (await res.json()) as AuthTokens;
+    expect(tokens.refreshToken).not.toBe(session.refreshToken);
+
+    const { payload } = await jwtVerify(tokens.accessToken, new TextEncoder().encode(env.JWT_SECRET));
+    expect(payload.sub).toBe(session.user.id);
+  });
+
+  it("keeps working across several rotations", async () => {
+    let { refreshToken } = await login();
+    for (let i = 0; i < 3; i++) {
+      const res = await refresh(refreshToken);
+      expect(res.status).toBe(200);
+      ({ refreshToken } = (await res.json()) as AuthTokens);
+    }
+  });
+
+  it("treats reuse of an old token as theft and ends the whole login", async () => {
+    const session = await login();
+    const { refreshToken: newest } = (await (await refresh(session.refreshToken)).json()) as AuthTokens;
+
+    // Someone replays the first, already-used token...
+    const replay = await refresh(session.refreshToken);
+    expect(replay.status).toBe(401);
+    expect(await replay.json()).toMatchObject({ error: "invalid_refresh_token" });
+
+    // ...so even the legitimate newest token stops working.
+    expect((await refresh(newest)).status).toBe(401);
+  });
+
+  it("lets only one of two simultaneous refreshes with the same token succeed", async () => {
+    const { refreshToken } = await login();
+    const statuses = (await Promise.all([refresh(refreshToken), refresh(refreshToken)])).map((r) => r.status);
+    expect(statuses.sort()).toEqual([200, 401]);
+  });
+
+  it("rejects an expired token", async () => {
+    const session = await login();
+    await db
+      .update(refreshTokens)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(refreshTokens.userId, session.user.id));
+    expect((await refresh(session.refreshToken)).status).toBe(401);
+  });
+
+  it("rejects a made-up token", async () => {
+    expect((await refresh("not-a-real-token")).status).toBe(401);
+  });
+
+  it("never stores the token itself", async () => {
+    const session = await login();
+    const rows = await db.select().from(refreshTokens).where(eq(refreshTokens.userId, session.user.id));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.tokenHash).not.toBe(session.refreshToken);
+    expect(rows[0]?.tokenHash).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe("POST /auth/logout", () => {
+  it("ends the login: the refresh token stops working", async () => {
+    const session = await login();
+    const res = await post("/auth/logout", { refreshToken: session.refreshToken });
+    expect(res.status).toBe(204);
+    expect((await refresh(session.refreshToken)).status).toBe(401);
+  });
+
+  it("also ends tokens issued later in the same login", async () => {
+    const session = await login();
+    const { refreshToken: rotated } = (await (await refresh(session.refreshToken)).json()) as AuthTokens;
+    await post("/auth/logout", { refreshToken: rotated });
+    expect((await refresh(rotated)).status).toBe(401);
+  });
+
+  it("doesn't affect the user's other logins (e.g. another phone)", async () => {
+    const session = await login();
+    // A second login for the same user: request a fresh code for the same email.
+    const email = session.user.email!;
+    await post("/auth/code", { email });
+    const other = (await (await post("/auth/verify", { email, code: mailer.codes.get(email) })).json()) as VerifyCodeResponse;
+
+    await post("/auth/logout", { refreshToken: session.refreshToken });
+    expect((await refresh(other.refreshToken)).status).toBe(200);
+  });
+
+  it("is safe to call twice or with an unknown token", async () => {
+    const session = await login();
+    expect((await post("/auth/logout", { refreshToken: session.refreshToken })).status).toBe(204);
+    expect((await post("/auth/logout", { refreshToken: session.refreshToken })).status).toBe(204);
+    expect((await post("/auth/logout", { refreshToken: "unknown" })).status).toBe(204);
+  });
+});

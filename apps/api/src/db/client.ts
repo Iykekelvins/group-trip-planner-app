@@ -9,3 +9,5 @@ export function createDb(databaseUrl: string) {
 }
 
 export type Db = ReturnType<typeof createDb>;
+// The handle inside db.transaction(async (tx) => ...), for helpers that must join a transaction.
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];

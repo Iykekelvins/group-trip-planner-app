@@ -1,5 +1,12 @@
 import { Body, Controller, HttpCode, Post } from "@nestjs/common";
-import { type RequestCode, requestCodeSchema, type VerifyCode, verifyCodeSchema } from "@trip/shared";
+import {
+  type RefreshTokenBody,
+  refreshTokenSchema,
+  type RequestCode,
+  requestCodeSchema,
+  type VerifyCode,
+  verifyCodeSchema,
+} from "@trip/shared";
 import { ZodValidationPipe } from "../common/zod-validation.pipe.js";
 import { AuthService } from "./auth.service.js";
 
@@ -19,5 +26,17 @@ export class AuthController {
   @HttpCode(200)
   verifyCode(@Body(new ZodValidationPipe(verifyCodeSchema)) body: VerifyCode) {
     return this.auth.verifyCode(body);
+  }
+
+  @Post("refresh")
+  @HttpCode(200)
+  refresh(@Body(new ZodValidationPipe(refreshTokenSchema)) body: RefreshTokenBody) {
+    return this.auth.refresh(body.refreshToken);
+  }
+
+  @Post("logout")
+  @HttpCode(204)
+  async logout(@Body(new ZodValidationPipe(refreshTokenSchema)) body: RefreshTokenBody) {
+    await this.auth.logout(body.refreshToken);
   }
 }

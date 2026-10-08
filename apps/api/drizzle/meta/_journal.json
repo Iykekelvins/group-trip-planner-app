@@ -15,6 +15,13 @@
       "when": 1791466577359,
       "tag": "0001_living_wallop",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1791467483307,
+      "tag": "0002_nosy_annihilus",
+      "breakpoints": true
     }
   ]
 }

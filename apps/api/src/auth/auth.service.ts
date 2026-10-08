@@ -1,11 +1,12 @@
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { BadRequestException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
-import type { ApiError, VerifyCode, VerifyCodeResponse } from "@trip/shared";
+import type { ApiError, AuthTokens, VerifyCode, VerifyCodeResponse } from "@trip/shared";
 import { and, desc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { DB } from "../db/db.module.js";
 import { loginCodes, users } from "../db/schema.js";
 import { LoginCodeMailer } from "./login-code-mailer.js";
+import { RefreshTokensService } from "./refresh-tokens.service.js";
 import { signAccessToken } from "./tokens.js";
 
 const CODE_TTL_MS = 10 * 60 * 1000;
@@ -27,6 +28,7 @@ export class AuthService {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly mailer: LoginCodeMailer,
+    private readonly refreshTokens: RefreshTokensService,
   ) {}
 
   async requestCode(email: string): Promise<void> {
@@ -74,8 +76,8 @@ export class AuthService {
     const matches = timingSafeEqual(Buffer.from(claimed.codeHash, "hex"), Buffer.from(hashCode(code), "hex"));
     if (!matches) throw invalidCode();
 
-    // 3. Use up the code and find or create the user, all or nothing.
-    const user = await this.db.transaction(async (tx) => {
+    // 3. Use up the code, find or create the user, and start a refresh-token family: all or nothing.
+    const { user, refreshToken } = await this.db.transaction(async (tx) => {
       const [existing] = await tx.select().from(users).where(eq(users.email, email));
       // Checked only after a correct code, so it can't be used to discover who has an account.
       // The code stays unused, so the person can retry with their name.
@@ -95,14 +97,23 @@ export class AuthService {
         .returning({ id: loginCodes.id });
       if (!consumed) throw invalidCode();
 
-      if (existing) return existing;
-      const [created] = await tx.insert(users).values({ email, name: name! }).returning();
-      return created!;
+      const user = existing ?? (await tx.insert(users).values({ email, name: name! }).returning())[0]!;
+      return { user, refreshToken: await this.refreshTokens.issue(tx, user.id) };
     });
 
     return {
       accessToken: await signAccessToken(user.id),
+      refreshToken,
       user: { id: user.id, name: user.name, email: user.email },
     };
+  }
+
+  async refresh(token: string): Promise<AuthTokens> {
+    const { userId, refreshToken } = await this.refreshTokens.rotate(token);
+    return { accessToken: await signAccessToken(userId), refreshToken };
+  }
+
+  logout(token: string): Promise<void> {
+    return this.refreshTokens.revoke(token);
   }
 }
