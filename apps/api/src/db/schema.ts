@@ -205,3 +205,19 @@ export const tripVotes = pgTable(
   },
   (t) => [primaryKey({ columns: [t.optionId, t.userId] })],
 );
+
+// Who's going on a confirmed trip. Must be group members (checked when confirming).
+export const tripParticipants = pgTable(
+  "trip_participants",
+  {
+    tripId: uuid("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    // "restrict": a participant's account can't vanish while they're on a trip (money comes later).
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tripId, t.userId] }), index("trip_participants_user_idx").on(t.userId)],
+);

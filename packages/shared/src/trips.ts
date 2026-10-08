@@ -45,6 +45,27 @@ export const createTripOptionSchema = z
   });
 export type CreateTripOption = z.infer<typeof createTripOptionSchema>;
 
+// Locks in the trip: final destination, dates and who's going. The organiser's call
+// (votes guide it; the web app pre-fills the winners).
+export const confirmTripSchema = z
+  .object({
+    destination: z.string().trim().min(1).max(120),
+    startsOn: z.iso.date(),
+    endsOn: z.iso.date(),
+    // Duplicates are dropped rather than rejected: listing someone twice means the same thing.
+    participantIds: z
+      .array(z.uuid())
+      .min(1, "Pick at least one person who's going")
+      .max(100)
+      .transform((ids) => [...new Set(ids)]),
+  })
+  .superRefine((trip, ctx) => {
+    if (trip.endsOn < trip.startsOn) {
+      ctx.addIssue({ code: "custom", path: ["endsOn"], message: "The trip can't end before it starts" });
+    }
+  });
+export type ConfirmTrip = z.infer<typeof confirmTripSchema>;
+
 export type TripOption = {
   id: string;
   kind: TripOptionKind;
@@ -75,4 +96,6 @@ export type TripDetail = TripSummary & {
   roughDates: string | null;
   estimatedCostPerPerson: number | null;
   isOrganiser: boolean;
+  // Who's going: set when the trip is confirmed, empty before.
+  participants: { id: string; name: string }[];
 };

@@ -1,18 +1,26 @@
-import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import {
   type ApiError,
   checkTransition,
+  type ConfirmTrip,
   type CreateTrip,
   type TripActor,
   type TripDetail,
   type TripStatus,
   type TripSummary,
 } from "@trip/shared";
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client.js";
 import { DB } from "../db/db.module.js";
-import { tripOptions, trips, users } from "../db/schema.js";
+import { groupMembers, groups, tripOptions, tripParticipants, trips, users } from "../db/schema.js";
 
 export const tripNotFound = () =>
   new NotFoundException({ error: "not_found", message: "Trip not found" } satisfies ApiError);
@@ -40,6 +48,17 @@ function toSummary({ organiserId, organiserName, createdAt, ...trip }: SummaryRo
 }
 
 const conflict = (error: string, message: string) => new ConflictException({ error, message } satisfies ApiError);
+const statusChanged = () => conflict("status_changed", "The trip changed while you were looking. Refresh and try again.");
+
+// Asks the state machine; turns its two kinds of "no" into 403 and 409.
+function assertTransition(from: TripStatus, to: TripStatus, actor: TripActor): void {
+  const check = checkTransition(from, to, actor);
+  if (check.ok) return;
+  if (check.reason === "forbidden") {
+    throw new ForbiddenException({ error: "forbidden", message: "Only the trip's organiser can do that" } satisfies ApiError);
+  }
+  throw conflict("invalid_transition", `A trip can't go from ${from} to ${to}`);
+}
 
 @Injectable()
 export class TripsService {
@@ -62,18 +81,15 @@ export class TripsService {
     const trip = await this.findInGroup(groupId, tripId, userId);
 
     // 1. Is this a step that exists, and is it the caller's to take?
-    const check = checkTransition(trip.status, to, trip.actor);
-    if (!check.ok && check.reason === "forbidden") {
-      throw new ForbiddenException({ error: "forbidden", message: "Only the trip's organiser can do that" } satisfies ApiError);
-    }
-    if (!check.ok) throw conflict("invalid_transition", `A trip can't go from ${trip.status} to ${to}`);
+    assertTransition(trip.status, to, trip.actor);
 
     // 2. Preconditions that depend on the trip's data.
     if (to === "voting") await this.assertVotable(tripId);
     if (to === "confirmed") {
-      // Confirming needs the chosen destination, dates and who's going: its own endpoint (next step).
+      // Confirming needs the chosen destination, dates and who's going: see confirm().
       throw conflict("use_confirm", "Confirm a trip with the confirm action");
     }
+    // TODO(Phase 12): cancelling a trip that holds money must refund contributions.
 
     // 3. Compare-and-set: only flips the status if it's still what we checked. If another request
     //    changed it in between, nothing matches and we report a conflict instead of overwriting.
@@ -82,7 +98,44 @@ export class TripsService {
       .set({ status: to })
       .where(and(eq(trips.id, tripId), eq(trips.status, trip.status)))
       .returning({ id: trips.id });
-    if (!updated) throw conflict("status_changed", "The trip changed while you were looking. Refresh and try again.");
+    if (!updated) throw statusChanged();
+
+    return this.get(groupId, tripId, userId);
+  }
+
+  async confirm(groupId: string, tripId: string, userId: string, input: ConfirmTrip): Promise<TripDetail> {
+    const trip = await this.findInGroup(groupId, tripId, userId);
+    assertTransition(trip.status, "confirmed", trip.actor);
+    const { participantIds, ...final } = input;
+
+    await this.db.transaction(async (tx) => {
+      // FOR SHARE: "I'm relying on this group's membership; don't change it until I'm done."
+      // Membership changes take FOR UPDATE on this row, so they wait, and nobody can leave
+      // between our membership check and our insert.
+      await tx.select({ id: groups.id }).from(groups).where(eq(groups.id, groupId)).for("share");
+
+      const members = await tx
+        .select({ userId: groupMembers.userId })
+        .from(groupMembers)
+        .where(and(eq(groupMembers.groupId, groupId), inArray(groupMembers.userId, participantIds)));
+      if (members.length !== participantIds.length) {
+        throw new BadRequestException({
+          error: "validation",
+          message: "Some fields are invalid",
+          issues: { participantIds: ["Everyone going must be a member of the group"] },
+        } satisfies ApiError);
+      }
+
+      // Compare-and-set inside the transaction: if the status moved on, nothing is saved at all.
+      const [updated] = await tx
+        .update(trips)
+        .set({ status: "confirmed", ...final })
+        .where(and(eq(trips.id, tripId), eq(trips.status, trip.status)))
+        .returning({ id: trips.id });
+      if (!updated) throw statusChanged();
+
+      await tx.insert(tripParticipants).values(participantIds.map((id) => ({ tripId, userId: id })));
+    });
 
     return this.get(groupId, tripId, userId);
   }
@@ -135,6 +188,13 @@ export class TripsService {
       .where(and(eq(trips.id, tripId), eq(trips.groupId, groupId)));
     if (!row) throw tripNotFound();
 
+    const participants = await this.db
+      .select({ id: users.id, name: users.name })
+      .from(tripParticipants)
+      .innerJoin(users, eq(users.id, tripParticipants.userId))
+      .where(eq(tripParticipants.tripId, tripId))
+      .orderBy(asc(users.name));
+
     const { groupId: tripGroupId, description, roughDates, estimatedCostPerPerson, ...summary } = row;
     return {
       ...toSummary(summary),
@@ -143,6 +203,7 @@ export class TripsService {
       roughDates,
       estimatedCostPerPerson,
       isOrganiser: row.organiserId === userId,
+      participants,
     };
   }
 }
