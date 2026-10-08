@@ -3,6 +3,7 @@ import {
   checkCustomSplit,
   checkMilestones,
   FULL_BPS,
+  memberProgress,
   type FundingPlanInput,
   type Milestone,
   planFunding,
@@ -247,5 +248,47 @@ describe("todayIn", () => {
     const lateOctoberUtc = new Date("2026-10-31T23:30:00Z");
     expect(todayIn("Africa/Lagos", lateOctoberUtc)).toBe("2026-11-01");
     expect(todayIn("UTC", lateOctoberUtc)).toBe("2026-10-31");
+  });
+});
+
+describe("memberProgress", () => {
+  // Bola's share 8,333,334: 40% (3,333,333) by 1 Nov, the rest by 1 Dec.
+  const schedule = scheduleFor(8_333_334, ms(["2026-11-01", 4000], ["2026-12-01", FULL_BPS]));
+  const progress = (paid: number, today: string) => memberProgress(8_333_334, schedule, paid, today);
+
+  it("starts on track with the first milestone next", () => {
+    expect(progress(0, "2026-10-08")).toEqual({
+      share: 8_333_334,
+      paid: 0,
+      remaining: 8_333_334,
+      overpaid: 0,
+      nextDue: { milestoneId: "m1", dueOn: "2026-11-01", amount: 3_333_333 },
+      overdue: 0,
+      status: "on_track",
+    });
+  });
+
+  it("counts any amount toward the earliest unmet milestone", () => {
+    // ₦20,000 paid: 1,333,333 still needed for milestone 1.
+    expect(progress(2_000_000, "2026-10-08").nextDue).toEqual({ milestoneId: "m1", dueOn: "2026-11-01", amount: 1_333_333 });
+    // Milestone 1 met exactly: milestone 2 is next, for the rest.
+    expect(progress(3_333_333, "2026-10-08").nextDue).toEqual({ milestoneId: "m2", dueOn: "2026-12-01", amount: 5_000_001 });
+  });
+
+  it("is behind once a due date has passed without the target met", () => {
+    // Due ON 1 Nov: not overdue that day, overdue the day after.
+    expect(progress(1_000_000, "2026-11-01").status).toBe("on_track");
+    const late = progress(1_000_000, "2026-11-02");
+    expect(late.status).toBe("behind");
+    expect(late.overdue).toBe(2_333_333);
+  });
+
+  it("isn't behind after catching up, even late", () => {
+    expect(progress(3_333_333, "2026-11-20").status).toBe("on_track");
+  });
+
+  it("is paid once the share is covered, and shows any overpayment", () => {
+    expect(progress(8_333_334, "2026-11-20")).toMatchObject({ status: "paid", remaining: 0, nextDue: null });
+    expect(progress(8_500_000, "2026-11-20")).toMatchObject({ status: "paid", overpaid: 166_666 });
   });
 });

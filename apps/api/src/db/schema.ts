@@ -323,3 +323,85 @@ export const tripShares = pgTable(
   },
   (t) => [primaryKey({ columns: [t.tripId, t.userId] }), check("trip_shares_amount_not_negative", sql`${t.amount} >= 0`)],
 );
+
+// ---------- Money ----------
+
+export const paymentStatus = pgEnum("payment_status", ["pending", "succeeded", "failed", "expired"]);
+
+// One ATTEMPT to pay: its status changes as the provider reports back. Money that actually
+// arrived is recorded separately, in ledger_entries.
+export const payments = pgTable(
+  "payments",
+  {
+    // Also sent to the provider as the checkout reference and the idempotency key.
+    id: uuid("id").primaryKey().defaultRandom(),
+    // "restrict" on everything: a payment record must never vanish because something it
+    // points at was deleted. Deleting a trip (or its group) with payments fails instead.
+    tripId: uuid("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "restrict" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    status: paymentStatus("status").notNull().default("pending"),
+    // Kobo. What we asked for, and what actually arrived (bank transfers can differ).
+    amountRequested: bigint("amount_requested", { mode: "number" }).notNull(),
+    amountPaid: bigint("amount_paid", { mode: "number" }),
+    fee: bigint("fee", { mode: "number" }),
+    currency: text("currency").notNull().default("NGN"),
+    provider: text("provider").notNull(),
+    providerCheckoutId: text("provider_checkout_id").unique(),
+    providerPaymentId: text("provider_payment_id").unique(),
+    checkoutUrl: text("checkout_url"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("payments_trip_idx").on(t.tripId),
+    check("payments_amount_requested_positive", sql`${t.amountRequested} > 0`),
+    check("payments_amount_paid_not_negative", sql`${t.amountPaid} >= 0`),
+    check("payments_fee_not_negative", sql`${t.fee} >= 0`),
+  ],
+);
+
+export const ledgerEntryKind = pgEnum("ledger_entry_kind", [
+  "contribution", // money in from a member (+)
+  "processing_fee", // the provider's cut of a contribution (-)
+  "handover", // money sent to the organiser for a booking (-), Phase 9
+  "refund", // money returned to a member (-), Phase 12
+  "adjustment", // a correction (+/-): mistakes are fixed by new entries, never by edits
+]);
+
+// The ledger: money facts, APPEND-ONLY (a trigger refuses UPDATE and DELETE; see migration
+// "ledger_append_only"). Every balance in the app is a SUM over these rows, never a stored number.
+export const ledgerEntries = pgTable(
+  "ledger_entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tripId: uuid("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "restrict" }),
+    // Who it concerns: the member for contributions and refunds; null for trip-level entries (fees).
+    userId: uuid("user_id").references(() => users.id, { onDelete: "restrict" }),
+    kind: ledgerEntryKind("kind").notNull(),
+    // Kobo, signed: + money into the trip's pot, - money out of it.
+    amount: bigint("amount", { mode: "number" }).notNull(),
+    paymentId: uuid("payment_id").references(() => payments.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("ledger_entries_trip_idx").on(t.tripId),
+    // A payment produces at most one contribution entry and one fee entry, ever: the database's
+    // own guard against recording the same payment twice (e.g. a duplicate webhook).
+    uniqueIndex("ledger_entries_one_per_payment_kind").on(t.paymentId, t.kind).where(sql`${t.paymentId} is not null`),
+    // Each kind moves money in one direction only.
+    check(
+      "ledger_entries_sign",
+      sql`(${t.kind} = 'contribution' and ${t.amount} > 0)
+       or (${t.kind} in ('processing_fee', 'handover', 'refund') and ${t.amount} < 0)
+       or (${t.kind} = 'adjustment' and ${t.amount} <> 0)`,
+    ),
+    // Contributions and refunds belong to a member.
+    check("ledger_entries_member", sql`${t.kind} not in ('contribution', 'refund') or ${t.userId} is not null`),
+  ],
+);

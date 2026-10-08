@@ -224,3 +224,43 @@ export function todayIn(timeZone: string, now: Date = new Date()): string {
   // en-CA formats dates as YYYY-MM-DD.
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
+
+// ---------- Progress ----------
+
+export type MemberProgress = {
+  share: Kobo;
+  paid: Kobo;
+  // Still owed toward the share (0 once fully paid).
+  remaining: Kobo;
+  // Paid beyond the share (bank transfers can overshoot); 0 normally.
+  overpaid: Kobo;
+  // The next milestone not yet met, and what it takes to meet it. Null once fully paid.
+  nextDue: { milestoneId: string; dueOn: string; amount: Kobo } | null;
+  // How far short of the latest PASSED milestone they are (0 if on track).
+  overdue: Kobo;
+  status: "paid" | "on_track" | "behind";
+};
+
+// Where one person stands. Payments count toward the earliest unmet milestone: with cumulative
+// targets that falls out naturally, since "met" just means paid >= that milestone's target.
+// A milestone is overdue from the day AFTER its due date.
+export function memberProgress(share: Kobo, schedule: readonly ScheduleEntry[], paid: Kobo, today: string): MemberProgress {
+  assertKobo(paid, "Paid");
+  const remaining = Math.max(share - paid, 0);
+  const overpaid = Math.max(paid - share, 0);
+
+  const next = schedule.find((e) => e.cumulativeTarget > paid);
+  const passed = schedule.filter((e) => e.dueOn < today);
+  const latestPassedTarget = passed.at(-1)?.cumulativeTarget ?? 0;
+  const overdue = Math.max(latestPassedTarget - paid, 0);
+
+  return {
+    share,
+    paid,
+    remaining,
+    overpaid,
+    nextDue: next ? { milestoneId: next.milestoneId, dueOn: next.dueOn, amount: next.cumulativeTarget - paid } : null,
+    overdue,
+    status: remaining === 0 ? "paid" : overdue > 0 ? "behind" : "on_track",
+  };
+}
