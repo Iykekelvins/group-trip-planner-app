@@ -1,11 +1,28 @@
 import { z } from "zod";
 
+// Local dev reads apps/api/.env. On Render there's no file; the dashboard sets real env vars.
+try {
+  process.loadEnvFile();
+} catch (error) {
+  if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+}
+
 // Every env var the API reads is declared here and checked once at startup.
 // A missing or malformed value stops the boot, instead of failing later mid-request.
-const envSchema = z.object({
-  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  PORT: z.coerce.number().int().positive().default(8000),
-});
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+    PORT: z.coerce.number().int().positive().default(8000),
+    // .trim(): a pasted leading space once broke production.
+    DATABASE_URL: z.string().trim().pipe(z.url()),
+  })
+  .superRefine((env, ctx) => {
+    // verify-full = encrypted AND the server's certificate is checked. pg v9 will make "require"
+    // skip the certificate check, so production insists on verify-full explicitly.
+    if (env.NODE_ENV === "production" && !/[?&]sslmode=verify-full\b/.test(env.DATABASE_URL)) {
+      ctx.addIssue({ code: "custom", path: ["DATABASE_URL"], message: "Production needs sslmode=verify-full" });
+    }
+  });
 
 const parsed = envSchema.safeParse(process.env);
 if (!parsed.success) {
