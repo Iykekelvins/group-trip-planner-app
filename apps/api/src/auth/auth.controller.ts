@@ -9,7 +9,10 @@ import {
 } from "@trip/shared";
 import { ZodValidationPipe } from "../common/zod-validation.pipe.js";
 import { AuthService } from "./auth.service.js";
+import { Public } from "./public.decorator.js";
 
+// Public: these routes are how you get a token in the first place.
+@Public()
 @Controller("auth")
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
