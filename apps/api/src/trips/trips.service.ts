@@ -89,6 +89,10 @@ export class TripsService {
       // Confirming needs the chosen destination, dates and who's going: see confirm().
       throw conflict("use_confirm", "Confirm a trip with the confirm action");
     }
+    if (to === "funding") {
+      // Starting funding validates and freezes the plan: see FundingService.startFunding().
+      throw conflict("use_start_funding", "Start funding with the start-funding action");
+    }
     // TODO(Phase 12): cancelling a trip that holds money must refund contributions.
 
     // 3. Compare-and-set: only flips the status if it's still what we checked. If another request

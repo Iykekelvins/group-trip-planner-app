@@ -2,22 +2,38 @@ import { BadRequestException, ConflictException, Inject, Injectable } from "@nes
 import {
   type ApiError,
   type FundingPlan,
+  type FundingPlanInput,
   planFunding,
+  scheduleFor,
   type TripStatus,
   todayIn,
   type UpdateMilestones,
   type UpdateSplit,
 } from "@trip/shared";
 import { asc, eq } from "drizzle-orm";
-import type { Db } from "../db/client.js";
+import type { Db, Tx } from "../db/client.js";
 import { DB } from "../db/db.module.js";
-import { fundingMilestones, tripBudgetItems, tripCustomShares, tripParticipants, trips, users } from "../db/schema.js";
+import {
+  fundingMilestones,
+  tripBudgetItems,
+  tripCustomShares,
+  tripParticipants,
+  trips,
+  tripShares,
+  users,
+} from "../db/schema.js";
 import { TripsService } from "./trips.service.js";
 
 // Deadlines are calendar days where the group lives. One time zone for the whole app in v1.
 export const GROUP_TIME_ZONE = "Africa/Lagos";
 
 const PLANNING: readonly TripStatus[] = ["idea", "voting", "confirmed"];
+
+const notConfirmed = () =>
+  new ConflictException({
+    error: "not_confirmed",
+    message: "The funding plan is available once the trip is confirmed",
+  } satisfies ApiError);
 
 @Injectable()
 export class FundingService {
@@ -66,45 +82,85 @@ export class FundingService {
     return this.getPlan(groupId, tripId, userId);
   }
 
-  // The live preview: every share and schedule, plus what still blocks funding. Any member can see it.
-  async getPlan(groupId: string, tripId: string, userId: string): Promise<FundingPlan> {
-    await this.trips.findInGroup(groupId, tripId, userId);
+  // Freezes everyone's share and moves the trip to "funding". Under the same trip lock as every
+  // planning edit, and the plan is worked out from inside this transaction, so what gets checked
+  // is exactly what gets frozen: no budget edit can slip in between.
+  async startFunding(groupId: string, tripId: string, userId: string): Promise<FundingPlan> {
+    await this.trips.planningChange(groupId, tripId, userId, ["confirmed"], async (tx) => {
+      const plan = planFunding(await this.loadInputs(tx, tripId));
+      if (plan.problems.length > 0) {
+        throw new ConflictException({
+          error: "plan_not_ready",
+          message: "Fix the funding plan before starting funding",
+          issues: { plan: plan.problems.map((p) => p.code) },
+        } satisfies ApiError);
+      }
 
-    const [trip] = await this.db
+      await tx.insert(tripShares).values(plan.shares.map((s) => ({ tripId, userId: s.userId, amount: s.amount })));
+      await tx.update(trips).set({ status: "funding" }).where(eq(trips.id, tripId));
+    });
+    return this.getPlan(groupId, tripId, userId);
+  }
+
+  // Any member can see the plan. While planning it's a live preview; once funding has started
+  // it's read from the frozen shares (and never shows problems again: a deadline passing later
+  // doesn't make an already-started plan "invalid").
+  async getPlan(groupId: string, tripId: string, userId: string): Promise<FundingPlan> {
+    const trip = await this.trips.findInGroup(groupId, tripId, userId);
+    if (PLANNING.includes(trip.status)) return planFunding(await this.loadInputs(this.db, tripId));
+    return this.frozenPlan(tripId);
+  }
+
+  private async frozenPlan(tripId: string): Promise<FundingPlan> {
+    const [[trip], shares, milestones] = await Promise.all([
+      this.db.select({ splitType: trips.splitType }).from(trips).where(eq(trips.id, tripId)),
+      this.db
+        .select({ userId: users.id, name: users.name, amount: tripShares.amount })
+        .from(tripShares)
+        .innerJoin(users, eq(users.id, tripShares.userId))
+        .where(eq(tripShares.tripId, tripId))
+        .orderBy(asc(users.name)),
+      this.loadMilestones(this.db, tripId),
+    ]);
+    // A cancelled trip that never reached funding has no frozen shares and no plan to show.
+    if (shares.length === 0) throw notConfirmed();
+
+    return {
+      total: shares.reduce((sum, s) => sum + s.amount, 0),
+      splitType: trip!.splitType,
+      milestones,
+      shares: shares.map((s) => ({ ...s, schedule: scheduleFor(s.amount, milestones) })),
+      problems: [],
+      locked: true,
+    };
+  }
+
+  // Everything planFunding needs, read through `q`: the pool for previews, or the start-funding
+  // transaction so the freeze sees exactly what it checked.
+  // One query at a time, NOT Promise.all: a transaction is a single connection, which can only run
+  // one query at a time (pg queues overlapping ones today, and pg 9 will refuse them).
+  private async loadInputs(q: Db | Tx, tripId: string): Promise<FundingPlanInput> {
+    const [trip] = await q
       .select({ startsOn: trips.startsOn, splitType: trips.splitType })
       .from(trips)
       .where(eq(trips.id, tripId));
-    if (!trip?.startsOn) {
-      throw new ConflictException({
-        error: "not_confirmed",
-        message: "The funding plan is available once the trip is confirmed",
-      } satisfies ApiError);
-    }
+    if (!trip?.startsOn) throw notConfirmed();
+    const items = await q
+      .select({ amount: tripBudgetItems.amount })
+      .from(tripBudgetItems)
+      .where(eq(tripBudgetItems.tripId, tripId));
+    const participants = await q
+      .select({ userId: users.id, name: users.name })
+      .from(tripParticipants)
+      .innerJoin(users, eq(users.id, tripParticipants.userId))
+      .where(eq(tripParticipants.tripId, tripId));
+    const customShares = await q
+      .select({ userId: tripCustomShares.userId, amount: tripCustomShares.amount })
+      .from(tripCustomShares)
+      .where(eq(tripCustomShares.tripId, tripId));
+    const milestones = await this.loadMilestones(q, tripId);
 
-    const [items, participants, customShares, milestones] = await Promise.all([
-      this.db.select({ amount: tripBudgetItems.amount }).from(tripBudgetItems).where(eq(tripBudgetItems.tripId, tripId)),
-      this.db
-        .select({ userId: users.id, name: users.name })
-        .from(tripParticipants)
-        .innerJoin(users, eq(users.id, tripParticipants.userId))
-        .where(eq(tripParticipants.tripId, tripId)),
-      this.db
-        .select({ userId: tripCustomShares.userId, amount: tripCustomShares.amount })
-        .from(tripCustomShares)
-        .where(eq(tripCustomShares.tripId, tripId)),
-      this.db
-        .select({
-          id: fundingMilestones.id,
-          label: fundingMilestones.label,
-          dueOn: fundingMilestones.dueOn,
-          cumulativeBps: fundingMilestones.cumulativeBps,
-        })
-        .from(fundingMilestones)
-        .where(eq(fundingMilestones.tripId, tripId))
-        .orderBy(asc(fundingMilestones.dueOn)),
-    ]);
-
-    return planFunding({
+    return {
       total: items.reduce((sum, i) => sum + i.amount, 0),
       participants,
       splitType: trip.splitType,
@@ -112,6 +168,19 @@ export class FundingService {
       milestones,
       tripStartsOn: trip.startsOn,
       today: todayIn(GROUP_TIME_ZONE),
-    });
+    };
+  }
+
+  private loadMilestones(q: Db | Tx, tripId: string) {
+    return q
+      .select({
+        id: fundingMilestones.id,
+        label: fundingMilestones.label,
+        dueOn: fundingMilestones.dueOn,
+        cumulativeBps: fundingMilestones.cumulativeBps,
+      })
+      .from(fundingMilestones)
+      .where(eq(fundingMilestones.tripId, tripId))
+      .orderBy(asc(fundingMilestones.dueOn));
   }
 }

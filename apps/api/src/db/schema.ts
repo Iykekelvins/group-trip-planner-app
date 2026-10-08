@@ -304,3 +304,22 @@ export const fundingMilestones = pgTable(
     check("funding_milestones_bps_range", sql`${t.cumulativeBps} > 0 and ${t.cumulativeBps} <= 10000`),
   ],
 );
+
+// Each person's share, FROZEN when funding starts. From then on this is the source of truth for
+// what everyone owes; the budget, split and milestones are locked so nothing can drift from it.
+export const tripShares = pgTable(
+  "trip_shares",
+  {
+    tripId: uuid("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    // "restrict": someone who owes (or has paid toward) a trip can't disappear from under it.
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    // Kobo.
+    amount: bigint("amount", { mode: "number" }).notNull(),
+    frozenAt: timestamp("frozen_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tripId, t.userId] }), check("trip_shares_amount_not_negative", sql`${t.amount} >= 0`)],
+);

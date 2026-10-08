@@ -156,6 +156,8 @@ export type FundingPlan = {
   shares: { userId: string; name: string; amount: Kobo; schedule: ScheduleEntry[] }[];
   // Everything that must be fixed before funding can start. Empty = ready.
   problems: FundingProblem[];
+  // True once funding has started: shares are frozen and the plan can't change.
+  locked: boolean;
 };
 
 export type FundingPlanInput = {
@@ -213,7 +215,7 @@ export function planFunding(input: FundingPlanInput): FundingPlan {
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  return { total: input.total, splitType: input.splitType, milestones: [...input.milestones], shares, problems };
+  return { total: input.total, splitType: input.splitType, milestones: [...input.milestones], shares, problems, locked: false };
 }
 
 // Today's date in a time zone, as "YYYY-MM-DD". Deadlines are calendar days where the group lives,

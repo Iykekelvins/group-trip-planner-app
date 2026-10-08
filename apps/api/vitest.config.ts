@@ -13,6 +13,9 @@ export default defineConfig({
     globalSetup: ["src/test/global-setup.ts"],
     // Integration tests make several round trips to Neon (Frankfurt) each; 5s (the default) is too tight.
     testTimeout: 30_000,
+    // beforeAll boots a whole Nest app per file; with many files starting in parallel, 10s
+    // (the default) isn't always enough.
+    hookTimeout: 30_000,
     // Tests inside a file run at the same time (up to 5). Safe because every test creates its own
     // users, groups and IPs and never relies on another test's data. Keep it that way.
     sequence: { concurrent: true },

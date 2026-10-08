@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Put, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Param, Post, Put, UseGuards } from "@nestjs/common";
 import { type UpdateMilestones, updateMilestonesSchema, type UpdateSplit, updateSplitSchema } from "@trip/shared";
 import { CurrentUserId } from "../auth/current-user-id.decorator.js";
 import { ZodValidationPipe } from "../common/zod-validation.pipe.js";
@@ -14,6 +14,13 @@ export class FundingController {
   @Get()
   plan(@CurrentMembership() { groupId }: Membership, @Param("tripId") tripId: string, @CurrentUserId() userId: string) {
     return this.funding.getPlan(groupId, tripId, userId);
+  }
+
+  // Validates the plan, freezes everyone's share and moves the trip to "funding".
+  @Post("start")
+  @HttpCode(200)
+  start(@CurrentMembership() { groupId }: Membership, @Param("tripId") tripId: string, @CurrentUserId() userId: string) {
+    return this.funding.startFunding(groupId, tripId, userId);
   }
 
   @Put("split")
