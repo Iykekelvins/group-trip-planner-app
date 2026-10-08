@@ -1,16 +1,17 @@
 import type { INestApplication } from "@nestjs/common";
 import type { TripDetail, TripOption } from "@trip/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { signUp, type TestUser } from "../test/client.js";
+import type { Db } from "../db/client.js";
+import { createUser, type TestUser } from "../test/client.js";
 import { createGroup } from "../test/groups.js";
-import { type CapturingMailer, startTestApp } from "../test/start-test-app.js";
+import { startTestApp } from "../test/start-test-app.js";
 
 let app: INestApplication;
 let baseUrl: string;
-let mailer: CapturingMailer;
+let db: Db;
 
 beforeAll(async () => {
-  ({ app, baseUrl, mailer } = await startTestApp());
+  ({ app, baseUrl, db } = await startTestApp());
 });
 
 afterAll(async () => {
@@ -19,7 +20,7 @@ afterAll(async () => {
 
 // A group (Ada admin + members) with a trip idea organised by Ada.
 async function tripIdea(...memberNames: string[]) {
-  const { group, admin, members } = await createGroup(baseUrl, mailer, ...memberNames);
+  const { group, admin, members } = await createGroup({ baseUrl, db }, ...memberNames);
   const { body: trip } = await admin.post<TripDetail>(`/groups/${group.id}/trips`, { title: "Easter trip" });
   const base = `/groups/${group.id}/trips/${trip.id}`;
   return { group, organiser: admin, members, trip, base };
@@ -69,7 +70,7 @@ describe("adding options", () => {
 
   it("is members only", async () => {
     const { base } = await tripIdea();
-    const outsider = await signUp(baseUrl, mailer, "Outsider");
+    const outsider = await createUser({ baseUrl, db }, "Outsider");
     expect((await addDestination(outsider, base, "Sneaky")).status).toBe(404);
   });
 });

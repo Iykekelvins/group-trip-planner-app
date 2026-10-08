@@ -4,6 +4,8 @@ import { AppModule } from "../app.module.js";
 import { LOGIN_CODE_LIMITS, type RateLimit } from "../auth/login-code-limits.js";
 import { LoginCodeMailer } from "../auth/login-code-mailer.js";
 import { configureApp } from "../configure-app.js";
+import type { Db } from "../db/client.js";
+import { DB } from "../db/db.module.js";
 
 // Stands in for email: remembers the last code "sent" to each address so tests can log in.
 export class CapturingMailer {
@@ -37,5 +39,7 @@ export async function startTestApp({ loginCodeLimits = [] }: Options = {}) {
   configureApp(app);
   await app.listen(0, "127.0.0.1");
   const baseUrl = await app.getUrl();
-  return { app, baseUrl, mailer };
+  // The app's own connection pool, for tests that set up data directly (see test/groups.ts).
+  const db = app.get<Db>(DB);
+  return { app, baseUrl, mailer, db };
 }

@@ -3,19 +3,16 @@ import type { CreatedInvite, GroupDetail, GroupSummary, InvitePreview } from "@t
 import { and, eq, isNull } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../db/client.js";
-import { DB } from "../db/db.module.js";
 import { groupInvites } from "../db/schema.js";
-import { anonymous, signUp, type TestUser } from "../test/client.js";
-import { type CapturingMailer, startTestApp } from "../test/start-test-app.js";
+import { anonymous, createUser, type TestUser } from "../test/client.js";
+import { startTestApp } from "../test/start-test-app.js";
 
 let app: INestApplication;
 let baseUrl: string;
-let mailer: CapturingMailer;
 let db: Db;
 
 beforeAll(async () => {
-  ({ app, baseUrl, mailer } = await startTestApp());
-  db = app.get<Db>(DB);
+  ({ app, baseUrl, db } = await startTestApp());
 });
 
 afterAll(async () => {
@@ -24,7 +21,7 @@ afterAll(async () => {
 
 // An admin with a fresh group and a live invite link.
 async function groupWithInvite(name = "Lagos Crew") {
-  const admin = await signUp(baseUrl, mailer, "Ada");
+  const admin = await createUser({ baseUrl, db }, "Ada");
   const { body: group } = await admin.post<GroupSummary>("/groups", { name });
   const { body: invite } = await admin.post<CreatedInvite>(`/groups/${group.id}/invites`);
   return { admin, group, invite };
@@ -34,7 +31,7 @@ const join = (user: TestUser, token: string) => user.post<GroupSummary>(`/invite
 
 describe("creating invite links", () => {
   it("gives an admin a link that lasts 7 days", async () => {
-    const admin = await signUp(baseUrl, mailer);
+    const admin = await createUser({ baseUrl, db });
     const { body: group } = await admin.post<GroupSummary>("/groups", { name: "Crew" });
 
     const res = await admin.post<CreatedInvite>(`/groups/${group.id}/invites`);
@@ -46,9 +43,9 @@ describe("creating invite links", () => {
 
   it("is admins only: members get 403, outsiders 404", async () => {
     const { group, invite } = await groupWithInvite();
-    const member = await signUp(baseUrl, mailer, "Bola");
+    const member = await createUser({ baseUrl, db }, "Bola");
     await join(member, invite.token);
-    const outsider = await signUp(baseUrl, mailer, "Outsider");
+    const outsider = await createUser({ baseUrl, db }, "Outsider");
 
     const asMember = await member.post(`/groups/${group.id}/invites`);
     expect(asMember.status).toBe(403);
@@ -115,7 +112,7 @@ describe("previewing a link", () => {
 describe("accepting a link", () => {
   it("joins the group as a member", async () => {
     const { admin, group, invite } = await groupWithInvite();
-    const bola = await signUp(baseUrl, mailer, "Bola");
+    const bola = await createUser({ baseUrl, db }, "Bola");
 
     const res = await join(bola, invite.token);
     expect(res.status).toBe(200);
@@ -127,7 +124,7 @@ describe("accepting a link", () => {
 
   it("is harmless to accept twice, and never demotes an admin", async () => {
     const { admin, invite } = await groupWithInvite();
-    const bola = await signUp(baseUrl, mailer, "Bola");
+    const bola = await createUser({ baseUrl, db }, "Bola");
     await join(bola, invite.token);
 
     expect((await join(bola, invite.token)).body).toMatchObject({ myRole: "member", memberCount: 2 });
@@ -137,7 +134,7 @@ describe("accepting a link", () => {
   it("doesn't work with a revoked link", async () => {
     const { admin, group, invite } = await groupWithInvite();
     await admin.del(`/groups/${group.id}/invites`);
-    const bola = await signUp(baseUrl, mailer, "Bola");
+    const bola = await createUser({ baseUrl, db }, "Bola");
     expect((await join(bola, invite.token)).status).toBe(404);
     expect((await bola.get(`/groups/${group.id}`)).status).toBe(404);
   });

@@ -4,19 +4,16 @@ import type { CreatedInvite, GroupDetail, GroupSummary } from "@trip/shared";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../db/client.js";
-import { DB } from "../db/db.module.js";
 import { groups } from "../db/schema.js";
-import { signUp, type TestUser } from "../test/client.js";
-import { type CapturingMailer, startTestApp } from "../test/start-test-app.js";
+import { createUser, type TestUser } from "../test/client.js";
+import { startTestApp } from "../test/start-test-app.js";
 
 let app: INestApplication;
 let baseUrl: string;
-let mailer: CapturingMailer;
 let db: Db;
 
 beforeAll(async () => {
-  ({ app, baseUrl, mailer } = await startTestApp());
-  db = app.get<Db>(DB);
+  ({ app, baseUrl, db } = await startTestApp());
 });
 
 afterAll(async () => {
@@ -25,12 +22,12 @@ afterAll(async () => {
 
 // A group created by `admin`, joined via invite by each of `memberNames`.
 async function groupWith(...memberNames: string[]) {
-  const admin = await signUp(baseUrl, mailer, "Ada");
+  const admin = await createUser({ baseUrl, db }, "Ada");
   const { body: group } = await admin.post<GroupSummary>("/groups", { name: "Crew" });
   const { body: invite } = await admin.post<CreatedInvite>(`/groups/${group.id}/invites`);
   const members: TestUser[] = [];
   for (const name of memberNames) {
-    const member = await signUp(baseUrl, mailer, name);
+    const member = await createUser({ baseUrl, db }, name);
     await member.post(`/invites/${invite.token}/accept`);
     members.push(member);
   }
@@ -111,7 +108,7 @@ describe("removing members", () => {
 
   it("returns 404 for someone who isn't a member, or a malformed id", async () => {
     const { group, admin } = await groupWith();
-    const outsider = await signUp(baseUrl, mailer, "Outsider");
+    const outsider = await createUser({ baseUrl, db }, "Outsider");
     expect((await admin.del(`/groups/${group.id}/members/${outsider.user.id}`)).status).toBe(404);
     expect((await admin.del(`/groups/${group.id}/members/${randomUUID()}`)).status).toBe(404);
     expect((await admin.del(`/groups/${group.id}/members/not-a-uuid`)).status).toBe(404);

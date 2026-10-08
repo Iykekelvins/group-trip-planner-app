@@ -3,19 +3,16 @@ import type { INestApplication } from "@nestjs/common";
 import type { GroupDetail, GroupSummary } from "@trip/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../db/client.js";
-import { DB } from "../db/db.module.js";
 import { groupMembers } from "../db/schema.js";
-import { anonymous, signUp } from "../test/client.js";
-import { type CapturingMailer, startTestApp } from "../test/start-test-app.js";
+import { anonymous, createUser } from "../test/client.js";
+import { startTestApp } from "../test/start-test-app.js";
 
 let app: INestApplication;
 let baseUrl: string;
-let mailer: CapturingMailer;
 let db: Db;
 
 beforeAll(async () => {
-  ({ app, baseUrl, mailer } = await startTestApp());
-  db = app.get<Db>(DB);
+  ({ app, baseUrl, db } = await startTestApp());
 });
 
 afterAll(async () => {
@@ -24,7 +21,7 @@ afterAll(async () => {
 
 describe("POST /groups", () => {
   it("creates a group with the creator as its admin", async () => {
-    const ada = await signUp(baseUrl, mailer);
+    const ada = await createUser({ baseUrl, db });
     const res = await ada.post<GroupSummary>("/groups", { name: "  Lagos Crew  " });
 
     expect(res.status).toBe(201);
@@ -34,7 +31,7 @@ describe("POST /groups", () => {
   });
 
   it("requires a name", async () => {
-    const ada = await signUp(baseUrl, mailer);
+    const ada = await createUser({ baseUrl, db });
     const res = await ada.post("/groups", { name: "   " });
     expect(res.status).toBe(400);
     expect(res.body).toMatchObject({ error: "validation", issues: { name: ["Give the group a name"] } });
@@ -47,8 +44,8 @@ describe("POST /groups", () => {
 
 describe("GET /groups", () => {
   it("lists only my groups", async () => {
-    const ada = await signUp(baseUrl, mailer);
-    const bola = await signUp(baseUrl, mailer, "Bola");
+    const ada = await createUser({ baseUrl, db });
+    const bola = await createUser({ baseUrl, db }, "Bola");
     await ada.post("/groups", { name: "Ada's group" });
     await bola.post("/groups", { name: "Bola's group" });
 
@@ -59,10 +56,10 @@ describe("GET /groups", () => {
 
 describe("GET /groups/:groupId", () => {
   it("shows a member the group and its members", async () => {
-    const ada = await signUp(baseUrl, mailer);
-    const bola = await signUp(baseUrl, mailer, "Bola");
+    const ada = await createUser({ baseUrl, db });
+    const bola = await createUser({ baseUrl, db }, "Bola");
     const { body: group } = await ada.post<GroupSummary>("/groups", { name: "Crew" });
-    // Joining via invite comes in the next step; insert directly for now.
+    // Inserted directly: joining through an invite link is tested in invites.test.ts.
     await db.insert(groupMembers).values({ groupId: group.id, userId: bola.user.id });
 
     const res = await bola.get<GroupDetail>(`/groups/${group.id}`);
@@ -75,8 +72,8 @@ describe("GET /groups/:groupId", () => {
   });
 
   it("looks the same to a non-member as a group that doesn't exist", async () => {
-    const ada = await signUp(baseUrl, mailer);
-    const outsider = await signUp(baseUrl, mailer, "Outsider");
+    const ada = await createUser({ baseUrl, db });
+    const outsider = await createUser({ baseUrl, db }, "Outsider");
     const { body: group } = await ada.post<GroupSummary>("/groups", { name: "Private" });
 
     const realGroup = await outsider.get(`/groups/${group.id}`);
@@ -90,7 +87,7 @@ describe("GET /groups/:groupId", () => {
   });
 
   it("requires login", async () => {
-    const ada = await signUp(baseUrl, mailer);
+    const ada = await createUser({ baseUrl, db });
     const { body: group } = await ada.post<GroupSummary>("/groups", { name: "Crew" });
     expect((await anonymous(baseUrl).get(`/groups/${group.id}`)).status).toBe(401);
   });

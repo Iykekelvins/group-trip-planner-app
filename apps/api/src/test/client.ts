@@ -1,11 +1,16 @@
 import { randomUUID } from "node:crypto";
-import type { VerifyCodeResponse } from "@trip/shared";
+import type { AuthUser, VerifyCodeResponse } from "@trip/shared";
+import { signAccessToken } from "../auth/tokens.js";
+import type { Db } from "../db/client.js";
+import { users } from "../db/schema.js";
 import type { CapturingMailer } from "./start-test-app.js";
 
 export type TestResponse<T> = { status: number; body: T };
 
 // A logged-in user making requests, like the web app will.
-export type TestUser = VerifyCodeResponse & {
+export type TestUser = {
+  user: AuthUser;
+  accessToken: string;
   get: <T = unknown>(path: string) => Promise<TestResponse<T>>;
   post: <T = unknown>(path: string, body?: unknown) => Promise<TestResponse<T>>;
   put: <T = unknown>(path: string, body?: unknown) => Promise<TestResponse<T>>;
@@ -26,23 +31,42 @@ async function send<T>(baseUrl: string, method: string, path: string, token?: st
   return { status: res.status, body: (text ? JSON.parse(text) : undefined) as T };
 }
 
-// Signs up a brand-new user through the real login flow and returns a client acting as them.
-export async function signUp(baseUrl: string, mailer: CapturingMailer, name = "Ada"): Promise<TestUser> {
-  const email = `user-${randomUUID()}@example.com`;
+// A client acting as an already-logged-in user.
+export function clientFor(baseUrl: string, user: AuthUser, accessToken: string): TestUser {
+  return {
+    user,
+    accessToken,
+    get: (path) => send(baseUrl, "GET", path, accessToken),
+    post: (path, payload) => send(baseUrl, "POST", path, accessToken, payload),
+    put: (path, payload) => send(baseUrl, "PUT", path, accessToken, payload),
+    patch: (path, payload) => send(baseUrl, "PATCH", path, accessToken, payload),
+    del: (path) => send(baseUrl, "DELETE", path, accessToken),
+  };
+}
+
+export const uniqueEmail = () => `user-${randomUUID()}@example.com`;
+
+// Signs up through the REAL login flow (2 requests). Use for tests about login itself;
+// elsewhere, createUser is much faster.
+export async function signUp(baseUrl: string, mailer: CapturingMailer, name = "Ada") {
+  const email = uniqueEmail();
   await send(baseUrl, "POST", "/auth/code", undefined, { email });
   const { body } = await send<VerifyCodeResponse>(baseUrl, "POST", "/auth/verify", undefined, {
     email,
     code: mailer.codes.get(email),
     name,
   });
-  return {
-    ...body,
-    get: (path) => send(baseUrl, "GET", path, body.accessToken),
-    post: (path, payload) => send(baseUrl, "POST", path, body.accessToken, payload),
-    put: (path, payload) => send(baseUrl, "PUT", path, body.accessToken, payload),
-    patch: (path, payload) => send(baseUrl, "PATCH", path, body.accessToken, payload),
-    del: (path) => send(baseUrl, "DELETE", path, body.accessToken),
-  };
+  return { ...clientFor(baseUrl, body.user, body.accessToken), refreshToken: body.refreshToken };
+}
+
+// Inserts a user straight into the database (1 round trip) with a token signed exactly like a
+// real login's. For tests where how someone logged in doesn't matter.
+export async function createUser({ baseUrl, db }: { baseUrl: string; db: Db }, name = "Ada"): Promise<TestUser> {
+  const [user] = await db
+    .insert(users)
+    .values({ name, email: uniqueEmail() })
+    .returning({ id: users.id, name: users.name, email: users.email });
+  return clientFor(baseUrl, user!, await signAccessToken(user!.id));
 }
 
 // Requests with no login at all.

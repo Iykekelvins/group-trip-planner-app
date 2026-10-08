@@ -2,15 +2,16 @@ import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import type { ItineraryItem, TripDetail } from "@trip/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Db } from "../db/client.js";
 import { createGroup } from "../test/groups.js";
-import { type CapturingMailer, startTestApp } from "../test/start-test-app.js";
+import { startTestApp } from "../test/start-test-app.js";
 
 let app: INestApplication;
 let baseUrl: string;
-let mailer: CapturingMailer;
+let db: Db;
 
 beforeAll(async () => {
-  ({ app, baseUrl, mailer } = await startTestApp());
+  ({ app, baseUrl, db } = await startTestApp());
 });
 
 afterAll(async () => {
@@ -19,7 +20,7 @@ afterAll(async () => {
 
 // A trip 2-6 April, organised by Ada, with Bola going and Chidi staying home.
 async function confirmedTrip() {
-  const { group, admin: ada, members: [bola, chidi] } = await createGroup(baseUrl, mailer, "Bola", "Chidi");
+  const { group, admin: ada, members: [bola, chidi] } = await createGroup({ baseUrl, db }, "Bola", "Chidi");
   const { body: trip } = await ada.post<TripDetail>(`/groups/${group.id}/trips`, { title: "Easter" });
   const base = `/groups/${group.id}/trips/${trip.id}`;
   await ada.post(`${base}/confirm`, {
@@ -93,7 +94,7 @@ describe("the itinerary", () => {
   });
 
   it("can't touch another trip's items through this trip's URL", async () => {
-    // Built side by side: each setup is ~13 requests to Frankfurt, too slow to do one after the other.
+    // Independent setups, so build them side by side.
     const [mine, theirs] = await Promise.all([confirmedTrip(), confirmedTrip()]);
     const { body: theirItem } = await theirs.ada.post<ItineraryItem>(theirs.itinerary, { day: "2027-04-02", title: "Theirs" });
 
@@ -103,7 +104,7 @@ describe("the itinerary", () => {
   });
 
   it("opens at confirmation and freezes when the trip is cancelled", async () => {
-    const { group, admin } = await createGroup(baseUrl, mailer);
+    const { group, admin } = await createGroup({ baseUrl, db });
     const { body: idea } = await admin.post<TripDetail>(`/groups/${group.id}/trips`, { title: "Someday" });
     const res = await admin.post(`/groups/${group.id}/trips/${idea.id}/itinerary`, { day: "2027-04-02", title: "x" });
     expect(res.status).toBe(409);

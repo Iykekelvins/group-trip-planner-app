@@ -1,16 +1,17 @@
 import type { INestApplication } from "@nestjs/common";
 import type { ApiError, TripDetail } from "@trip/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { signUp, type TestUser } from "../test/client.js";
+import type { Db } from "../db/client.js";
+import { createUser, type TestUser } from "../test/client.js";
 import { createGroup } from "../test/groups.js";
-import { type CapturingMailer, startTestApp } from "../test/start-test-app.js";
+import { startTestApp } from "../test/start-test-app.js";
 
 let app: INestApplication;
 let baseUrl: string;
-let mailer: CapturingMailer;
+let db: Db;
 
 beforeAll(async () => {
-  ({ app, baseUrl, mailer } = await startTestApp());
+  ({ app, baseUrl, db } = await startTestApp());
 });
 
 afterAll(async () => {
@@ -19,7 +20,7 @@ afterAll(async () => {
 
 // A trip idea organised by Ada, in a group with the given members.
 async function tripIdea(...memberNames: string[]) {
-  const { group, admin, members } = await createGroup(baseUrl, mailer, ...memberNames);
+  const { group, admin, members } = await createGroup({ baseUrl, db }, ...memberNames);
   const { body: trip } = await admin.post<TripDetail>(`/groups/${group.id}/trips`, { title: "Easter trip" });
   return { group, organiser: admin, members, base: `/groups/${group.id}/trips/${trip.id}` };
 }
@@ -73,7 +74,7 @@ describe("confirming a trip", () => {
 
   it("only takes group members as participants, and saves nothing otherwise", async () => {
     const { organiser, base } = await tripIdea();
-    const outsider = await signUp(baseUrl, mailer, "Outsider");
+    const outsider = await createUser({ baseUrl, db }, "Outsider");
 
     const res = await confirm(organiser, base, confirmBody([organiser, outsider]));
     expect(res.status).toBe(400);
