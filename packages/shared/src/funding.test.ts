@@ -1,0 +1,138 @@
+import { describe, expect, it } from "vitest";
+import { checkCustomSplit, checkMilestones, FULL_BPS, type Milestone, scheduleFor, splitEqually } from "./funding.js";
+
+const people = (n: number) => Array.from({ length: n }, (_, i) => `user-${i + 1}`);
+const amounts = (shares: { amount: number }[]) => shares.map((s) => s.amount);
+const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+
+// A small deterministic random generator, so these "many cases" tests run the same every time.
+function seeded(seed: number) {
+  let state = seed;
+  return (max: number) => {
+    state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+    return state % max;
+  };
+}
+
+describe("splitEqually", () => {
+  it("gives the leftover kobo one each to the first people", () => {
+    // ₦250,000 among 3
+    expect(amounts(splitEqually(25_000_000, people(3)))).toEqual([8_333_334, 8_333_333, 8_333_333]);
+    // ₦100,000.02 among 3: two leftover kobo
+    expect(amounts(splitEqually(10_000_002, people(3)))).toEqual([3_333_334, 3_333_334, 3_333_334]);
+    expect(amounts(splitEqually(10_000_001, people(3)))).toEqual([3_333_334, 3_333_334, 3_333_333]);
+  });
+
+  it("handles edge cases", () => {
+    expect(amounts(splitEqually(500, people(1)))).toEqual([500]);
+    expect(amounts(splitEqually(0, people(3)))).toEqual([0, 0, 0]);
+    expect(amounts(splitEqually(2, people(3)))).toEqual([1, 1, 0]);
+  });
+
+  it("keeps people in the order given", () => {
+    expect(splitEqually(10, ["b", "a"]).map((s) => s.userId)).toEqual(["b", "a"]);
+  });
+
+  it("always adds up exactly, with shares at most 1 kobo apart (5,000 random cases)", () => {
+    const random = seeded(42);
+    for (let i = 0; i < 5_000; i++) {
+      const total = random(1_000_000_000_000); // up to ₦10bn
+      const n = 1 + random(50);
+      const shares = amounts(splitEqually(total, people(n)));
+      expect(sum(shares)).toBe(total);
+      expect(Math.max(...shares) - Math.min(...shares)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("refuses nonsense", () => {
+    expect(() => splitEqually(100, [])).toThrow();
+    expect(() => splitEqually(10.5, people(2))).toThrow();
+    expect(() => splitEqually(-100, people(2))).toThrow();
+  });
+});
+
+describe("checkCustomSplit", () => {
+  const shares = (...values: number[]) => values.map((amount, i) => ({ userId: `user-${i}`, amount }));
+
+  it("accepts a split that adds up exactly", () => {
+    expect(checkCustomSplit(25_000_000, shares(10_000_000, 10_000_000, 5_000_000))).toBeNull();
+  });
+
+  it("rejects being off by even a kobo", () => {
+    expect(checkCustomSplit(25_000_000, shares(10_000_000, 10_000_000, 4_999_999))).toBe("sum_mismatch");
+    expect(checkCustomSplit(25_000_000, shares(10_000_000, 10_000_000, 5_000_001))).toBe("sum_mismatch");
+  });
+
+  it("rejects bad amounts and the same person twice", () => {
+    expect(checkCustomSplit(100, shares(150, -50))).toBe("invalid_amount");
+    expect(checkCustomSplit(100, shares(99.5, 0.5))).toBe("invalid_amount");
+    expect(checkCustomSplit(100, [{ userId: "a", amount: 50 }, { userId: "a", amount: 50 }])).toBe("duplicate_person");
+  });
+});
+
+const ms = (...entries: [string, number][]): Milestone[] =>
+  entries.map(([dueOn, cumulativeBps], i) => ({ id: `m${i + 1}`, dueOn, cumulativeBps }));
+
+describe("checkMilestones", () => {
+  it("accepts increasing percentages on increasing dates, ending at 100%", () => {
+    expect(checkMilestones(ms(["2026-11-01", 4000], ["2026-12-01", FULL_BPS]))).toBeNull();
+    expect(checkMilestones(ms(["2026-12-01", FULL_BPS]))).toBeNull();
+  });
+
+  it("names what's wrong", () => {
+    expect(checkMilestones([])).toBe("none_given");
+    expect(checkMilestones(ms(["2026-11-01", 4000]))).toBe("last_not_full");
+    expect(checkMilestones(ms(["2026-11-01", 6000], ["2026-12-01", 4000], ["2027-01-01", FULL_BPS]))).toBe("not_increasing");
+    expect(checkMilestones(ms(["2026-11-01", 4000], ["2026-11-01", FULL_BPS]))).toBe("dates_not_in_order");
+    expect(checkMilestones(ms(["2026-12-01", 4000], ["2026-11-01", FULL_BPS]))).toBe("dates_not_in_order");
+    expect(checkMilestones(ms(["2026-11-01", 0], ["2026-12-01", FULL_BPS]))).toBe("invalid_percentage");
+    expect(checkMilestones(ms(["2026-11-01", 40.5], ["2026-12-01", FULL_BPS]))).toBe("invalid_percentage");
+    expect(checkMilestones(ms(["2026-11-01", 12_000]))).toBe("invalid_percentage");
+  });
+});
+
+describe("scheduleFor", () => {
+  it("rounds targets down and puts the difference in later instalments", () => {
+    const schedule = scheduleFor(8_333_334, ms(["2026-11-01", 4000], ["2026-12-01", FULL_BPS]));
+    expect(schedule).toEqual([
+      { milestoneId: "m1", dueOn: "2026-11-01", cumulativeTarget: 3_333_333, instalment: 3_333_333 },
+      { milestoneId: "m2", dueOn: "2026-12-01", cumulativeTarget: 8_333_334, instalment: 5_000_001 },
+    ]);
+  });
+
+  it("asks for everything at once with a single 100% milestone", () => {
+    expect(scheduleFor(500, ms(["2026-12-01", FULL_BPS]))).toEqual([
+      { milestoneId: "m1", dueOn: "2026-12-01", cumulativeTarget: 500, instalment: 500 },
+    ]);
+  });
+
+  it("stays exact for huge shares, where plain floating-point maths is off by a kobo", () => {
+    // Found by searching: here Math.floor(share * 7738 / 10_000) gives ...213, one kobo too many,
+    // because share × bps (≈ 4×10^18) is past the range where JS numbers are exact (≈ 9×10^15).
+    // Unrealistic for a trip (₦5tn), but the function must be right for every valid input.
+    const share = 516_083_559_763_780;
+    const [first, last] = scheduleFor(share, ms(["2026-11-01", 7738], ["2026-12-01", FULL_BPS]));
+    expect(first!.cumulativeTarget).toBe(399_345_458_545_212);
+    expect(last!.cumulativeTarget).toBe(share);
+  });
+
+  it("always: final target = share, instalments add up to it, none negative (5,000 random cases)", () => {
+    const random = seeded(7);
+    for (let i = 0; i < 5_000; i++) {
+      const share = random(1_000_000_000_000);
+      // 1 to 4 milestones with random increasing percentages ending at 100%.
+      const cuts = [...new Set(Array.from({ length: random(4) }, () => 1 + random(FULL_BPS - 1)))].sort((a, b) => a - b);
+      const percentages = [...cuts, FULL_BPS];
+      const milestones = ms(...percentages.map((bps, j): [string, number] => [`2027-01-${String(j + 10)}`, bps]));
+
+      const schedule = scheduleFor(share, milestones);
+      expect(schedule.at(-1)!.cumulativeTarget).toBe(share);
+      expect(sum(schedule.map((e) => e.instalment))).toBe(share);
+      expect(schedule.every((e) => e.instalment >= 0)).toBe(true);
+    }
+  });
+
+  it("refuses invalid milestones", () => {
+    expect(() => scheduleFor(100, ms(["2026-11-01", 4000]))).toThrow("last_not_full");
+  });
+});
