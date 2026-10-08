@@ -43,6 +43,13 @@
       "when": 1791469492002,
       "tag": "0005_lowly_hercules",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1791471549672,
+      "tag": "0006_real_firebird",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,19 @@
 import { sql } from "drizzle-orm";
-import { GROUP_ROLES } from "@trip/shared";
-import { check, index, integer, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { GROUP_ROLES, TRIP_STATUSES } from "@trip/shared";
+import {
+  bigint,
+  check,
+  date,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 // Column names are spelled out in snake_case so the SQL in migrations reads like normal Postgres.
 export const users = pgTable(
@@ -113,4 +126,37 @@ export const groupInvites = pgTable(
   },
   // At most one un-revoked link per group, enforced by the database (a backstop to the row lock).
   (t) => [uniqueIndex("group_invites_one_active_idx").on(t.groupId).where(sql`${t.revokedAt} is null`)],
+);
+
+export const tripStatus = pgEnum("trip_status", TRIP_STATUSES);
+
+export const trips = pgTable(
+  "trips",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    // Whoever posted the idea. "restrict": an organiser's account can't vanish from under a trip
+    // that may later hold money.
+    organiserId: uuid("organiser_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    title: text("title").notNull(),
+    description: text("description"),
+    status: tripStatus("status").notNull().default("idea"),
+    destination: text("destination"),
+    roughDates: text("rough_dates"),
+    // Calendar dates, not timestamps: "1-5 December" is the same days in every time zone.
+    startsOn: date("starts_on", { mode: "string" }),
+    endsOn: date("ends_on", { mode: "string" }),
+    // Kobo. bigint: Postgres integer tops out around ₦21m in kobo, too small for trip totals.
+    estimatedCostPerPerson: bigint("estimated_cost_per_person", { mode: "number" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("trips_group_idx").on(t.groupId),
+    check("trips_dates_in_order", sql`${t.endsOn} >= ${t.startsOn}`),
+    check("trips_cost_not_negative", sql`${t.estimatedCostPerPerson} >= 0`),
+  ],
 );

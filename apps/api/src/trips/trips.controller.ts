@@ -1,0 +1,33 @@
+import { Body, Controller, Get, Param, Post, UseGuards } from "@nestjs/common";
+import { type CreateTrip, createTripSchema } from "@trip/shared";
+import { CurrentUserId } from "../auth/current-user-id.decorator.js";
+import { ZodValidationPipe } from "../common/zod-validation.pipe.js";
+import { CurrentMembership } from "../groups/current-membership.decorator.js";
+import { GroupMemberGuard, type Membership } from "../groups/group-member.guard.js";
+import { TripsService } from "./trips.service.js";
+
+// Trips live inside a group: only its members get past the guard.
+@Controller("groups/:groupId/trips")
+@UseGuards(GroupMemberGuard)
+export class TripsController {
+  constructor(private readonly trips: TripsService) {}
+
+  @Post()
+  create(
+    @CurrentMembership() { groupId }: Membership,
+    @CurrentUserId() userId: string,
+    @Body(new ZodValidationPipe(createTripSchema)) body: CreateTrip,
+  ) {
+    return this.trips.create(groupId, userId, body);
+  }
+
+  @Get()
+  list(@CurrentMembership() { groupId }: Membership) {
+    return this.trips.listForGroup(groupId);
+  }
+
+  @Get(":tripId")
+  get(@CurrentMembership() { groupId }: Membership, @Param("tripId") tripId: string, @CurrentUserId() userId: string) {
+    return this.trips.get(groupId, tripId, userId);
+  }
+}
