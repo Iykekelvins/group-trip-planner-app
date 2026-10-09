@@ -1,19 +1,38 @@
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Inter } from "next/font/google";
+import { Familjen_Grotesk, Fraunces, Space_Mono } from "next/font/google";
+import { DESCRIPTION, SITE_NAME, SITE_URL, TAGLINE } from "@/lib/site";
 import "./globals.css";
 
-// Self-hosted at build time (no request to Google at runtime). Both fonts were chosen because they
-// have a real ₦ glyph (many popular fonts don't, and the browser silently swaps in another font for
-// it) and tabular figures (`tabular-nums`), so amounts line up in lists.
+// Self-hosted at build time (no request to Google at runtime). All three were checked for a real
+// ₦ glyph (many popular fonts don't have one, and the browser silently swaps in another font for it).
 // `subsets` only controls what is preloaded: ₦ lives in latin-ext, fetched when a page shows it.
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"], display: "swap" });
-// Headings, the wordmark and big amounts: the app's personality.
-const bricolage = Bricolage_Grotesque({ variable: "--font-bricolage", subsets: ["latin"], display: "swap" });
+// Body text: a warm grotesk.
+const familjen = Familjen_Grotesk({ variable: "--font-familjen", subsets: ["latin"], display: "swap" });
+// Headlines: a soft, slightly quirky serif, like travel posters. Variable, with its "soft" and
+// "wonky" axes, plus italics for emphasis.
+const fraunces = Fraunces({
+  variable: "--font-fraunces",
+  subsets: ["latin"],
+  style: ["normal", "italic"],
+  axes: ["SOFT", "WONK", "opsz"],
+  display: "swap",
+});
+// What's printed on a ticket: codes, labels, amounts (tabular, so ₦ columns line up).
+const spaceMono = Space_Mono({ variable: "--font-space-mono", subsets: ["latin"], weight: ["400", "700"], display: "swap" });
 
 export const metadata: Metadata = {
+  // Link previews need absolute image URLs; this is the public address they resolve against.
+  metadataBase: SITE_URL,
   // Pages that set their own title get "<title> · Group Trips".
-  title: { default: "Group Trips", template: "%s · Group Trips" },
-  description: "Plan trips with friends, and fund them together.",
+  title: { default: `${SITE_NAME}: ${TAGLINE}`, template: `%s · ${SITE_NAME}` },
+  description: DESCRIPTION,
+  authors: [{ name: "Kelvin Ochubili", url: "https://iykekelvins.dev" }],
+  creator: "Kelvin Ochubili",
+  // og:image / twitter:image come from opengraph-image.tsx; these fill in the rest of the card.
+  openGraph: { siteName: SITE_NAME, type: "website", locale: "en_NG", title: `${SITE_NAME}: ${TAGLINE}`, description: DESCRIPTION },
+  twitter: { card: "summary_large_image" },
+  // iOS reads these instead of the manifest when installing to the home screen.
+  appleWebApp: { capable: true, title: SITE_NAME, statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
@@ -21,14 +40,14 @@ export const viewport: Viewport = {
   initialScale: 1,
   // Browser chrome matches the page in light and dark.
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#faf7f2" },
-    { media: "(prefers-color-scheme: dark)", color: "#0d1315" },
+    { media: "(prefers-color-scheme: light)", color: "#f4ecdd" },
+    { media: "(prefers-color-scheme: dark)", color: "#0f1226" },
   ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${inter.variable} ${bricolage.variable} antialiased`}>
+    <html lang="en" className={`${familjen.variable} ${fraunces.variable} ${spaceMono.variable} antialiased`}>
       <body className="flex min-h-dvh flex-col font-sans">{children}</body>
     </html>
   );

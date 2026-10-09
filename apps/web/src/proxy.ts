@@ -3,14 +3,24 @@ import { type NextRequest, NextResponse } from "next/server";
 import { api } from "./lib/api";
 import { ACCESS_COOKIE, REFRESH_COOKIE, writeSessionCookies } from "./lib/session-cookies";
 
-// Keeps people logged in. Runs before a page renders (or a server action runs) when the
-// 15-minute access cookie has expired but the 30-day refresh cookie is still there: swaps the
-// refresh token for new ones, then hands them both to the browser (Set-Cookie) and to the page
-// about to render (the request's Cookie header), so that page already sees the new access token.
-// Pages can't do this themselves: cookies can only be set before rendering starts.
+// Pages that need a login. Logged-out visitors are sent to /login here, as a plain HTTP redirect
+// before anything renders. (A redirect from inside a streamed page leaves the client router holding
+// a stale copy of the page, which it later shows hidden under the right URL.)
+const APP_PREFIXES = ["/groups"];
+const needsLogin = (path: string) => APP_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
+
+// Runs before a page renders (or a server action runs). Two jobs:
+// 1. Keep people logged in: when the 15-minute access cookie has expired but the 30-day refresh
+//    cookie is still there, swap the refresh token for new ones, then hand them both to the browser
+//    (Set-Cookie) and to the page about to render (the request's Cookie header), so that page
+//    already sees the new access token. Pages can't do this themselves: cookies can only be set
+//    before rendering starts.
+// 2. Send logged-out visitors to app pages to /login.
 export async function proxy(request: NextRequest) {
+  const toLogin = needsLogin(request.nextUrl.pathname) ? NextResponse.redirect(new URL("/login", request.url)) : null;
   const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
-  if (!refreshToken || request.cookies.has(ACCESS_COOKIE)) return NextResponse.next();
+  if (!refreshToken) return request.cookies.has(ACCESS_COOKIE) ? NextResponse.next() : (toLogin ?? NextResponse.next());
+  if (request.cookies.has(ACCESS_COOKIE)) return NextResponse.next();
 
   const res = await api<AuthTokens>("/auth/refresh", { method: "POST", body: { refreshToken } });
 
@@ -26,7 +36,7 @@ export async function proxy(request: NextRequest) {
   // retried on every request. Any other failure (API asleep or down) leaves the cookie for next time.
   if (res.status === 401) {
     request.cookies.delete(REFRESH_COOKIE);
-    const response = NextResponse.next({ request: { headers: request.headers } });
+    const response = toLogin ?? NextResponse.next({ request: { headers: request.headers } });
     response.cookies.delete(REFRESH_COOKIE);
     return response;
   }
@@ -42,6 +52,11 @@ export const config = {
       // (Literal names: the matcher is read at build time. They match session-cookies.ts.)
       has: [{ type: "cookie", key: "refresh_token" }],
       missing: [{ type: "cookie", key: "access_token" }],
+    },
+    // App pages without any session cookie: off to /login. (Keep in step with APP_PREFIXES.)
+    {
+      source: "/groups/:path*",
+      missing: [{ type: "cookie", key: "refresh_token" }],
     },
   ],
 };

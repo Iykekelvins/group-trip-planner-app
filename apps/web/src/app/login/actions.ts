@@ -39,5 +39,5 @@ async function verify(prev: LoginState, form: FormData): Promise<LoginState> {
   }
 
   await saveSession(res.data);
-  redirect("/");
+  redirect("/groups");
 }

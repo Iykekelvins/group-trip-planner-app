@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- The Group Trips mark (components/logo.tsx): a tilted ticket stub, here on an ink tile.
+       Fixed colours (ink, sunset orange) because an icon file can't follow the page's theme. -->
+  <rect width="32" height="32" rx="8" fill="#161B33"/>
+  <g transform="rotate(-12 16 16)">
+    <path d="M7 9H18a2 2 0 0 0 4 0H25a2 2 0 0 1 2 2V21a2 2 0 0 1-2 2H22a2 2 0 0 0-4 0H7a2 2 0 0 1-2-2V11a2 2 0 0 1 2-2Z" fill="#EE6A3F"/>
+    <path d="M20 12.5v7" stroke="#161B33" stroke-width="1.6" stroke-dasharray="1.6 1.6"/>
+    <path d="M8.5 14h7M8.5 18h4.5" stroke="#1C0D05" stroke-width="1.6" stroke-linecap="round"/>
+  </g>
+</svg>

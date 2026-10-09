@@ -3,7 +3,7 @@
 // Labels never wrap: the heights are fixed, so a second line would spill out of the button.
 
 const base =
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl font-bold select-none " +
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-bold select-none " +
   "transition-[background-color,border-color,color,transform] duration-150 ease-out " +
   "active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 " +
   "disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100 " +
@@ -11,16 +11,16 @@ const base =
 
 const variants = {
   primary: "bg-primary text-on-primary hover:bg-primary-hover",
-  /** Happy moments only (e.g. "Trip funded!"), so sunset keeps its meaning. */
-  sunset: "bg-sunset text-on-sunset hover:bg-sunset-hover",
-  outline: "border-2 border-border bg-surface text-text hover:border-primary hover:text-primary",
+  /** Sunset orange: happy moments (e.g. "Trip funded!") and the landing page's closing call to action. Use sparingly. */
+  accent: "bg-accent text-on-accent hover:bg-accent-hover",
+  outline: "border-2 border-text text-text hover:bg-text hover:text-ground",
   /** Low-emphasis actions: "Use a different email", "Log out". */
   quiet: "text-muted underline-offset-4 hover:text-text hover:underline",
 } as const;
 
 const sizes = {
-  sm: "h-10 px-3 text-sm",
-  md: "h-12 px-5 text-base",
+  sm: "h-10 px-4 text-sm",
+  md: "h-12 px-6 text-base",
 } as const;
 
 export function buttonStyles({
