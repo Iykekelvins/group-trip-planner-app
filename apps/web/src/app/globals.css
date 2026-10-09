@@ -1,1 +1,135 @@
 @import "tailwindcss";
+
+/*
+ * Tailwind v4 resets buttons to cursor: default (the native OS look). On the web people expect a
+ * pointer on anything clickable. In the base layer, so utilities like cursor-not-allowed still win.
+ */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary,
+  label:has(> input[type="radio"], > input[type="checkbox"]) {
+    cursor: pointer;
+  }
+}
+
+/*
+ * Design tokens. Components use the names (bg-primary, text-muted), never hex codes, so the
+ * light/dark switch and any future palette change happen here only.
+ * "on-x" is the text colour that sits on an "x" background with enough contrast (WCAG AA, 4.5:1).
+ */
+:root {
+  color-scheme: light;
+  /* Warm sand, not grey: the page under everything. Cards sit on it as "surface". */
+  --ground: #faf7f2;
+  --surface: #ffffff;
+  --text: #14191b;
+  --muted: #55625f;
+  --border: #e3ddd3;
+
+  /* Lagoon: calm and trustworthy, for anything to do with money and the main action on a screen. */
+  --primary: #0b5f6e;
+  --primary-hover: #084c58;
+  --on-primary: #ffffff;
+  --primary-soft: #e0eff1;
+  --on-primary-soft: #0a4f5c;
+
+  /* Sunset: the happy moments only (trip funded, countdown, celebration), so it keeps its meaning. */
+  --sunset: #ff7a59;
+  --sunset-hover: #ff6640;
+  --on-sunset: #2b0e05;
+  --sunset-soft: #ffe8e0;
+  --on-sunset-soft: #9a3215;
+
+  /* Money states: paid, due soon, overdue / errors. */
+  --success: #15803d;
+  --success-soft: #e2f4e8;
+  --on-success-soft: #13652f;
+  --warning: #b45309;
+  --warning-soft: #fdf0d9;
+  --on-warning-soft: #7c3b06;
+  --danger: #b42318;
+  --danger-soft: #fdecea;
+  --on-danger-soft: #9b1c13;
+
+  --neutral-soft: #efebe4;
+  --on-neutral-soft: #3c4644;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ground: #0d1315;
+    --surface: #161e21;
+    --text: #edf2f2;
+    --muted: #a0b0b0;
+    --border: #2a3538;
+
+    --primary: #4fc3d4;
+    /* On dark backgrounds, hover goes lighter, not darker. */
+    --primary-hover: #75d2df;
+    --on-primary: #03242b;
+    --primary-soft: #113a42;
+    --on-primary-soft: #7fd6e3;
+
+    --sunset: #ff8a6c;
+    --sunset-hover: #ffa48c;
+    --on-sunset: #2b0e05;
+    --sunset-soft: #3d1a10;
+    --on-sunset-soft: #ffb39f;
+
+    --success: #4ade80;
+    --success-soft: #12301d;
+    --on-success-soft: #7ee6a3;
+    --warning: #fbbf24;
+    --warning-soft: #36270a;
+    --on-warning-soft: #fcd171;
+    --danger: #ff7a6e;
+    --danger-soft: #3a1512;
+    --on-danger-soft: #ff9b91;
+
+    --neutral-soft: #222c2f;
+    --on-neutral-soft: #c8d3d3;
+  }
+}
+
+@theme inline {
+  /* Drop Tailwind's default palette: only our tokens exist, so no stray bg-blue-500 sneaks in. */
+  --color-*: initial;
+
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-on-primary: var(--on-primary);
+  --color-primary-soft: var(--primary-soft);
+  --color-on-primary-soft: var(--on-primary-soft);
+  --color-sunset: var(--sunset);
+  --color-sunset-hover: var(--sunset-hover);
+  --color-on-sunset: var(--on-sunset);
+  --color-sunset-soft: var(--sunset-soft);
+  --color-on-sunset-soft: var(--on-sunset-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-on-success-soft: var(--on-success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-on-warning-soft: var(--on-warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-on-danger-soft: var(--on-danger-soft);
+  --color-neutral-soft: var(--neutral-soft);
+  --color-on-neutral-soft: var(--on-neutral-soft);
+
+  --font-sans: var(--font-inter), system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* `font-display`: headings, the wordmark, big amounts. */
+  --font-display: var(--font-bricolage), var(--font-inter), system-ui, sans-serif;
+}
+
+body {
+  background: var(--ground);
+  color: var(--text);
+}
