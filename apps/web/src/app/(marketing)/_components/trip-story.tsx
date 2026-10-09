@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { Reveal } from "@/components/reveal";
 import { Stamp } from "@/components/stamp";
 import { formatNaira } from "@/lib/format";
 import { BUDGET, MEMBERS, MILESTONES, RECEIVED, SHARE, SPENT, TOTAL, TRIP } from "./example-trip";
@@ -6,8 +6,6 @@ import { BUDGET, MEMBERS, MILESTONES, RECEIVED, SHARE, SPENT, TOTAL, TRIP } from
 // The props for the landing page's story: each feature shown as the thing it replaces.
 
 const label = "font-mono text-[0.7rem] tracking-widest text-muted uppercase";
-/** Stagger position for the scroll-in motion (data-reveal, see globals.css). */
-const at = (i: number) => ({ "--i": i }) as CSSProperties;
 
 /** 01: where every trip starts. */
 export function GroupChat() {
@@ -21,10 +19,10 @@ export function GroupChat() {
       <p className={label}>Group chat · 4 people</p>
       {/* Messages pop in one after another, growing from their bubble's tail. */}
       {messages.map((m, i) => (
-        <div
+        <Reveal
+          kind="pop"
+          i={i + 1}
           key={m.text}
-          style={at(i + 1)}
-          data-reveal="pop"
           className={`flex max-w-[85%] flex-col gap-1 ${m.mine ? "origin-bottom-right items-end self-end" : "origin-bottom-left self-start"}`}
         >
           <span className="font-mono text-[0.7rem] text-muted">{m.from}</span>
@@ -33,11 +31,11 @@ export function GroupChat() {
           >
             {m.text}
           </p>
-        </div>
+        </Reveal>
       ))}
-      <p data-reveal="pop" style={at(4)} className="mt-2 self-center rounded-full border-2 border-dashed border-border px-4 py-1.5 text-center font-mono text-xs text-muted">
+      <Reveal as="p" kind="pop" i={4} className="mt-2 self-center rounded-full border-2 border-dashed border-border px-4 py-1.5 text-center font-mono text-xs text-muted">
         Ada started “{TRIP.name}” and shared an invite link
-      </p>
+      </Reveal>
     </div>
   );
 }
@@ -67,7 +65,7 @@ export function Ballot() {
           <p className={label}>Ballot · {round.question}</p>
           <ul className="flex flex-col divide-y-2 divide-dashed divide-border">
             {round.options.map((o, i) => (
-              <li key={o.name} style={at(i + 1)} data-reveal="rise" className="flex items-center justify-between gap-3 py-3">
+              <Reveal as="li" kind="rise" i={i + 1} key={o.name} className="flex items-center justify-between gap-3 py-3">
                 <span className={`font-display text-2xl ${o.chosen ? "font-semibold" : "text-muted line-through decoration-2"}`}>
                   {o.name}
                 </span>
@@ -81,7 +79,7 @@ export function Ballot() {
                     </Stamp>
                   )}
                 </span>
-              </li>
+              </Reveal>
             ))}
           </ul>
         </div>
@@ -102,10 +100,11 @@ export function Itinerary() {
       <ol className="flex flex-col">
         {days.map((d, i) => (
           // Dealt in like tickets onto a pile.
-          <li
+          <Reveal
+            as="li"
+            kind="deal"
+            i={i + 1}
             key={d.day}
-            style={at(i + 1)}
-            data-reveal="deal"
             className={`ticket-v flex gap-4 bg-surface p-4 [--tear:6.5rem] ${i === 0 ? "rounded-t-2xl" : "border-t-2 border-dashed border-border"} ${i === days.length - 1 ? "rounded-b-2xl" : ""}`}
           >
             <div className="flex w-[4.5rem] shrink-0 flex-col">
@@ -113,10 +112,10 @@ export function Itinerary() {
               <span className="font-mono text-xs text-muted">{d.date}</span>
             </div>
             <p className="border-l-2 border-dashed border-border pl-4">{d.plan}</p>
-          </li>
+          </Reveal>
         ))}
       </ol>
-      <div data-reveal="rise" style={at(4)} className="flex flex-col gap-2 rounded-2xl border-2 border-border bg-surface p-4 font-mono text-sm">
+      <Reveal kind="rise" i={4} className="flex flex-col gap-2 rounded-2xl border-2 border-border bg-surface p-4 font-mono text-sm">
         <p className={label}>Budget</p>
         {BUDGET.map((b) => (
           <p key={b.label} className="flex justify-between gap-2">
@@ -131,7 +130,7 @@ export function Itinerary() {
         <p className="text-xs text-muted">
           = {MEMBERS.length} × {formatNaira(SHARE)} each
         </p>
-      </div>
+      </Reveal>
     </div>
   );
 }
@@ -142,7 +141,7 @@ export function Receipt() {
   return (
     <div className="mx-auto w-full max-w-sm drop-shadow-[0_18px_24px_rgb(22_27_51/0.12)]">
       <div className="zigzag-bottom bg-surface px-6 pt-6 pb-10 font-mono text-sm">
-        <div data-reveal="print" className="flex flex-col gap-2">
+        <Reveal kind="print" className="flex flex-col gap-2">
           <p className="text-center font-bold tracking-widest uppercase">Trip fund</p>
           <p className="text-center text-xs text-muted">{TRIP.name}</p>
           {rule}
@@ -185,7 +184,7 @@ export function Receipt() {
           </p>
           {rule}
           <p className="text-center text-xs text-muted">* Every line is permanent *</p>
-        </div>
+        </Reveal>
       </div>
     </div>
   );

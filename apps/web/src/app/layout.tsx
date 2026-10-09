@@ -47,7 +47,13 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${familjen.variable} ${fraunces.variable} ${spaceMono.variable} antialiased`}>
+    // data-scroll-behavior: globals.css scrolls smoothly (for section links); this tells Next to switch
+    // it off during page changes, so a new page doesn't visibly glide to its top.
+    <html
+      lang="en"
+      data-scroll-behavior="smooth"
+      className={`${familjen.variable} ${fraunces.variable} ${spaceMono.variable} antialiased`}
+    >
       <body className="flex min-h-dvh flex-col font-sans">{children}</body>
     </html>
   );

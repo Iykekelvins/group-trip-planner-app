@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { Reveal } from "./reveal";
 
 // A rubber stamp: the app's way of showing a status (PAID, DUE 1 DEC, FUNDED). Double-ruled, mono,
 // uppercase, tilted. Colours are text tokens that pass contrast on paper in both themes.
@@ -25,13 +26,20 @@ type StampProps = {
 
 export function Stamp({ children, tone = "ink", tilt = -6, size = "sm", animate, delay = 0, className = "" }: StampProps) {
   const sizing = size === "lg" ? "border-4 px-5 py-2 text-4xl outline-2 outline-offset-4" : "border-2 px-2 py-0.5 text-xs outline-1 outline-offset-2";
-  // "view" is played by the landing page's ScrollReveal (data-reveal), "load" by CSS alone.
-  const motion = animate === "load" ? "stamp-on-load" : "";
+  const classes = `inline-flex items-center gap-1 rounded-md border-current font-mono font-bold whitespace-nowrap uppercase tracking-wider outline outline-current ${sizing} ${tones[tone]} ${className}`;
+  const style = { rotate: `${tilt}deg` } as CSSProperties;
+  // "view": lands as it scrolls into view (<Reveal>). "load": lands on page load, CSS only.
+  if (animate === "view") {
+    return (
+      <Reveal as="span" kind="stamp" style={style} className={classes}>
+        {children}
+      </Reveal>
+    );
+  }
   return (
     <span
-      data-reveal={animate === "view" ? "stamp" : undefined}
-      style={{ rotate: `${tilt}deg`, "--stamp-delay": `${delay}ms` } as CSSProperties}
-      className={`inline-flex items-center gap-1 rounded-md border-current font-mono font-bold whitespace-nowrap uppercase tracking-wider outline outline-current ${sizing} ${tones[tone]} ${motion} ${className}`}
+      style={animate === "load" ? ({ ...style, "--stamp-delay": `${delay}ms` } as CSSProperties) : style}
+      className={`${classes} ${animate === "load" ? "stamp-on-load" : ""}`}
     >
       {children}
     </span>
