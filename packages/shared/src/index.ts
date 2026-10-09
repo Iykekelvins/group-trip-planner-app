@@ -6,5 +6,6 @@ export * from "./funding.js";
 export * from "./groups.js";
 export * from "./itinerary.js";
 export * from "./money.js";
+export * from "./spending.js";
 export * from "./trip-lifecycle.js";
 export * from "./trips.js";

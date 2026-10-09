@@ -138,6 +138,7 @@ export class FundingService {
         .select({
           received: sql<string>`coalesce(sum(${ledgerEntries.amount}) filter (where ${ledgerEntries.kind} = 'contribution'), 0)`,
           fees: sql<string>`coalesce(-sum(${ledgerEntries.amount}) filter (where ${ledgerEntries.kind} = 'processing_fee'), 0)`,
+          spent: sql<string>`coalesce(-sum(${ledgerEntries.amount}) filter (where ${ledgerEntries.kind} = 'spend'), 0)`,
           held: sql<string>`coalesce(sum(${ledgerEntries.amount}), 0)`,
         })
         .from(ledgerEntries)
@@ -150,7 +151,12 @@ export class FundingService {
     const paidByUser = new Map(paid.filter((p) => p.userId).map((p) => [p.userId!, Number(p.total)]));
     return {
       ...tripProgress({ shares, milestones, paidByUser, today: todayIn(GROUP_TIME_ZONE) }),
-      pot: { received: Number(pot[0]!.received), fees: Number(pot[0]!.fees), held: Number(pot[0]!.held) },
+      pot: {
+        received: Number(pot[0]!.received),
+        fees: Number(pot[0]!.fees),
+        spent: Number(pot[0]!.spent),
+        held: Number(pot[0]!.held),
+      },
     };
   }
 

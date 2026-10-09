@@ -315,7 +315,7 @@ export function tripProgress(input: {
 
 // What the trip page shows once funding has started.
 export type FundingProgress = TripProgress & {
-  // The money itself, from the ledger: what came in, the provider's cut, and what the pot holds now
-  // (later, minus handovers and refunds).
-  pot: { received: Kobo; fees: Kobo; held: Kobo };
+  // The money itself, from the ledger: what came in, the provider's cut, what the group owner has
+  // spent on the trip, and what the pot holds now.
+  pot: { received: Kobo; fees: Kobo; spent: Kobo; held: Kobo };
 };

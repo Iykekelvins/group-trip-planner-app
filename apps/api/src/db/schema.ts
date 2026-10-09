@@ -379,7 +379,7 @@ export const payments = pgTable(
 export const ledgerEntryKind = pgEnum("ledger_entry_kind", [
   "contribution", // money in from a member (+)
   "processing_fee", // the provider's cut of a contribution (-)
-  "handover", // money sent to the organiser for a booking (-), Phase 9
+  "spend", // money the group owner spent on the trip, e.g. a booking (-)
   "refund", // money returned to a member (-), Phase 12
   "adjustment", // a correction (+/-): mistakes are fixed by new entries, never by edits
 ]);
@@ -399,6 +399,10 @@ export const ledgerEntries = pgTable(
     // Kobo, signed: + money into the trip's pot, - money out of it.
     amount: bigint("amount", { mode: "number" }).notNull(),
     paymentId: uuid("payment_id").references(() => payments.id, { onDelete: "restrict" }),
+    // For spends: what it was for, which milestone it covers (optional), and who recorded it.
+    description: text("description"),
+    milestoneId: uuid("milestone_id").references(() => fundingMilestones.id, { onDelete: "restrict" }),
+    recordedBy: uuid("recorded_by").references(() => users.id, { onDelete: "restrict" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -410,11 +414,13 @@ export const ledgerEntries = pgTable(
     check(
       "ledger_entries_sign",
       sql`(${t.kind} = 'contribution' and ${t.amount} > 0)
-       or (${t.kind} in ('processing_fee', 'handover', 'refund') and ${t.amount} < 0)
+       or (${t.kind} in ('processing_fee', 'spend', 'refund') and ${t.amount} < 0)
        or (${t.kind} = 'adjustment' and ${t.amount} <> 0)`,
     ),
     // Contributions and refunds belong to a member.
     check("ledger_entries_member", sql`${t.kind} not in ('contribution', 'refund') or ${t.userId} is not null`),
+    // A spend always says what it was for and who recorded it.
+    check("ledger_entries_spend_details", sql`${t.kind} <> 'spend' or (${t.description} is not null and ${t.recordedBy} is not null)`),
   ],
 );
 
