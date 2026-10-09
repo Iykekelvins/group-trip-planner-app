@@ -1,15 +1,25 @@
 import "server-only";
 import type { AuthUser } from "@trip/shared";
 import { redirect } from "next/navigation";
-import { api } from "./api";
+import { api, type ApiResult } from "./api";
 import { accessToken } from "./session";
 
-// The logged-in user, or a redirect to /login. App pages call this (inside a Suspense boundary,
-// since it reads cookies); proxy.ts has already refreshed an expired access token by then.
-export async function currentUser(): Promise<AuthUser> {
+type Options = Parameters<typeof api>[1];
+
+// Calls the API as the logged-in user. No session, or one the API rejects (logged out elsewhere,
+// account gone): off to /login. proxy.ts has already refreshed an expired access token by now.
+// Other errors come back as values, for the page or form to show.
+export async function apiAsUser<T>(path: string, options: Omit<NonNullable<Options>, "token"> = {}): Promise<ApiResult<T>> {
   const token = await accessToken();
   if (!token) redirect("/login");
-  const me = await api<AuthUser>("/me", { token });
-  if (!me.ok) redirect("/login");
+  const res = await api<T>(path, { ...options, token });
+  if (!res.ok && res.status === 401) redirect("/login");
+  return res;
+}
+
+// The logged-in user, or a redirect to /login. Reads cookies, so call it inside a Suspense boundary.
+export async function currentUser(): Promise<AuthUser> {
+  const me = await apiAsUser<AuthUser>("/me");
+  if (!me.ok) throw new Error(me.error.message ?? "Couldn't load your account");
   return me.data;
 }

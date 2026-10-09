@@ -1,37 +1,63 @@
+import type { GroupSummary } from "@trip/shared";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
-import { Logo } from "@/components/logo";
-import { currentUser } from "@/lib/auth";
-import { signOut } from "@/lib/auth-actions";
+import { apiAsUser } from "@/lib/auth";
+import { GroupTicket } from "./group-ticket";
+import { NewGroupForm } from "./new-group-form";
 
 export const metadata: Metadata = { title: "Your groups" };
 
-// Placeholder until the groups list arrives (next step): shows who's logged in.
 export default function GroupsPage() {
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6 px-4 py-10">
-      <Link href="/" aria-label="Group Trips home" className="self-start">
-        <Logo />
-      </Link>
-      {/* Reading cookies happens per request, so it streams in behind Suspense; the rest is static. */}
-      <Suspense fallback={<div className="h-12 animate-pulse rounded-xl bg-neutral-soft motion-reduce:animate-none" />}>
-        <Account />
+    <div className="mx-auto flex max-w-5xl flex-col gap-10 px-4 py-10 sm:px-6 md:py-14">
+      <div className="flex flex-col gap-3">
+        <p className="font-mono text-xs font-bold tracking-[0.2em] text-on-accent-soft uppercase">Your groups</p>
+        <h1 className="font-display text-5xl leading-none font-semibold tracking-tight [font-variation-settings:'SOFT'_100,'WONK'_1]">
+          Who are you travelling with?
+        </h1>
+      </div>
+      {/* The list is per user and per request, so it streams in behind a placeholder. */}
+      <Suspense fallback={<GroupsPlaceholder />}>
+        <GroupList />
       </Suspense>
-    </main>
+    </div>
   );
 }
 
-async function Account() {
-  const user = await currentUser();
-  return (
-    <form action={signOut} className="flex h-12 items-center justify-between gap-3 rounded-xl bg-primary-soft px-4 text-on-primary-soft">
-      <p className="truncate">
-        Logged in as <strong className="font-bold">{user.name}</strong>
+async function GroupList() {
+  const res = await apiAsUser<GroupSummary[]>("/groups");
+  if (!res.ok) {
+    return (
+      <p role="alert" className="rounded-2xl bg-danger-soft px-5 py-4 font-medium text-on-danger-soft">
+        {res.error.message ?? "Couldn't load your groups."} Try reloading the page.
       </p>
-      <button type="submit" className="shrink-0 text-sm font-semibold underline underline-offset-4 hover:no-underline">
-        Log out
-      </button>
-    </form>
+    );
+  }
+
+  const groups = res.data;
+  return (
+    <div className="grid items-start gap-6 md:grid-cols-2">
+      {groups.length === 0 && (
+        <div className="flex flex-col gap-3 md:col-span-2">
+          <p className="text-lg text-muted">
+            No groups yet. Start one for the people you travel with, then invite them with a link.
+          </p>
+        </div>
+      )}
+      <NewGroupForm first={groups.length === 0} />
+      {groups.map((g) => (
+        <GroupTicket key={g.id} group={g} />
+      ))}
+    </div>
+  );
+}
+
+function GroupsPlaceholder() {
+  return (
+    <div className="grid gap-6 md:grid-cols-2" aria-hidden="true">
+      {[0, 1].map((i) => (
+        <div key={i} className="h-44 animate-pulse rounded-3xl bg-neutral-soft motion-reduce:animate-none" />
+      ))}
+    </div>
   );
 }
