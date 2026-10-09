@@ -2,6 +2,7 @@ import Link from "next/link";
 import { buttonStyles } from "@/components/button-styles";
 import { Logo } from "@/components/logo";
 import { TAGLINE } from "@/lib/site";
+import { ScrollReveal } from "./_components/scroll-reveal";
 
 // The public site (landing and privacy). App screens have their own layouts. Route groups
 // (folders in parentheses) don't appear in the URL.
@@ -35,9 +36,11 @@ export default function MarketingLayout({ children }: LayoutProps<"/">) {
         </div>
       </header>
 
-      {/* overflow-x-clip: stamps waiting to land are drawn larger than life (see globals.css), which
-          mustn't make the page scroll sideways. "clip", not "hidden", so the sticky header still works. */}
+      {/* overflow-x-clip: cards sliding in from the side and stamps landing (globals.css) briefly
+          reach past the edge, which mustn't make the page scroll sideways. "clip", not "hidden",
+          so the sticky header still works. */}
       <main className="flex-1 overflow-x-clip">{children}</main>
+      <ScrollReveal />
 
       <footer className="border-t-2 border-dashed border-border">
         <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-12 sm:px-6 md:flex-row md:items-end md:justify-between">

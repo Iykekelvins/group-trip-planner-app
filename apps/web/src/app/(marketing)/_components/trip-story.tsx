@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { Stamp } from "@/components/stamp";
 import { formatNaira } from "@/lib/format";
 import { BUDGET, MEMBERS, MILESTONES, RECEIVED, SHARE, SPENT, TOTAL, TRIP } from "./example-trip";
@@ -5,6 +6,8 @@ import { BUDGET, MEMBERS, MILESTONES, RECEIVED, SHARE, SPENT, TOTAL, TRIP } from
 // The props for the landing page's story: each feature shown as the thing it replaces.
 
 const label = "font-mono text-[0.7rem] tracking-widest text-muted uppercase";
+/** Stagger position for the scroll-in motion (data-reveal, see globals.css). */
+const at = (i: number) => ({ "--i": i }) as CSSProperties;
 
 /** 01: where every trip starts. */
 export function GroupChat() {
@@ -16,8 +19,14 @@ export function GroupChat() {
   return (
     <div className="flex flex-col gap-3 rounded-3xl border-2 border-border bg-surface p-5 sm:p-6">
       <p className={label}>Group chat · 4 people</p>
-      {messages.map((m) => (
-        <div key={m.text} className={`flex max-w-[85%] flex-col gap-1 ${m.mine ? "self-end items-end" : "self-start"}`}>
+      {/* Messages pop in one after another, growing from their bubble's tail. */}
+      {messages.map((m, i) => (
+        <div
+          key={m.text}
+          style={at(i + 1)}
+          data-reveal="pop"
+          className={`flex max-w-[85%] flex-col gap-1 ${m.mine ? "origin-bottom-right items-end self-end" : "origin-bottom-left self-start"}`}
+        >
           <span className="font-mono text-[0.7rem] text-muted">{m.from}</span>
           <p
             className={`rounded-2xl px-4 py-2.5 ${m.mine ? "rounded-br-sm bg-primary text-on-primary" : "rounded-bl-sm bg-neutral-soft text-on-neutral-soft"}`}
@@ -26,7 +35,7 @@ export function GroupChat() {
           </p>
         </div>
       ))}
-      <p className="mt-2 self-center rounded-full border-2 border-dashed border-border px-4 py-1.5 text-center font-mono text-xs text-muted">
+      <p data-reveal="pop" style={at(4)} className="mt-2 self-center rounded-full border-2 border-dashed border-border px-4 py-1.5 text-center font-mono text-xs text-muted">
         Ada started “{TRIP.name}” and shared an invite link
       </p>
     </div>
@@ -57,8 +66,8 @@ export function Ballot() {
         <div key={round.question} className="flex flex-col gap-2">
           <p className={label}>Ballot · {round.question}</p>
           <ul className="flex flex-col divide-y-2 divide-dashed divide-border">
-            {round.options.map((o) => (
-              <li key={o.name} className="flex items-center justify-between gap-3 py-3">
+            {round.options.map((o, i) => (
+              <li key={o.name} style={at(i + 1)} data-reveal="rise" className="flex items-center justify-between gap-3 py-3">
                 <span className={`font-display text-2xl ${o.chosen ? "font-semibold" : "text-muted line-through decoration-2"}`}>
                   {o.name}
                 </span>
@@ -92,8 +101,11 @@ export function Itinerary() {
     <div className="flex flex-col gap-4">
       <ol className="flex flex-col">
         {days.map((d, i) => (
+          // Dealt in like tickets onto a pile.
           <li
             key={d.day}
+            style={at(i + 1)}
+            data-reveal="deal"
             className={`ticket-v flex gap-4 bg-surface p-4 [--tear:6.5rem] ${i === 0 ? "rounded-t-2xl" : "border-t-2 border-dashed border-border"} ${i === days.length - 1 ? "rounded-b-2xl" : ""}`}
           >
             <div className="flex w-[4.5rem] shrink-0 flex-col">
@@ -104,7 +116,7 @@ export function Itinerary() {
           </li>
         ))}
       </ol>
-      <div className="flex flex-col gap-2 rounded-2xl border-2 border-border bg-surface p-4 font-mono text-sm">
+      <div data-reveal="rise" style={at(4)} className="flex flex-col gap-2 rounded-2xl border-2 border-border bg-surface p-4 font-mono text-sm">
         <p className={label}>Budget</p>
         {BUDGET.map((b) => (
           <p key={b.label} className="flex justify-between gap-2">
@@ -130,7 +142,7 @@ export function Receipt() {
   return (
     <div className="mx-auto w-full max-w-sm drop-shadow-[0_18px_24px_rgb(22_27_51/0.12)]">
       <div className="zigzag-bottom bg-surface px-6 pt-6 pb-10 font-mono text-sm">
-        <div className="print-on-view flex flex-col gap-2">
+        <div data-reveal="print" className="flex flex-col gap-2">
           <p className="text-center font-bold tracking-widest uppercase">Trip fund</p>
           <p className="text-center text-xs text-muted">{TRIP.name}</p>
           {rule}

@@ -8,7 +8,8 @@ import { Ballot, GroupChat, Itinerary, Receipt } from "./_components/trip-story"
 
 // One trip's story, from the group chat to boarding, with each feature shown as the thing it
 // replaces. Server components only: the page renders to static HTML and adds no JavaScript of its
-// own. Motion is CSS (globals.css): stamps land as they scroll into view, the receipt prints.
+// own beyond ScrollReveal, a few lines that mark elements as they enter the screen; the motion
+// itself is CSS (globals.css): things rise, slide and get dealt in, stamps land, the receipt prints.
 // Every claim here is something the app does today: keep it that way when features change.
 
 const CHAPTERS: { id?: string; label: string; title: string; body: ReactNode; prop: ReactNode }[] = [
@@ -69,6 +70,8 @@ const FAQ: { q: string; a: string }[] = [
 ];
 
 const rise = (ms: number): CSSProperties => ({ animationDelay: `${ms}ms` });
+/** Stagger position for the scroll-in motion (data-reveal, see globals.css): 0 first, then 1, 2… */
+const at = (i: number) => ({ "--i": i }) as CSSProperties;
 const kicker = "font-mono text-xs font-bold tracking-[0.2em] uppercase";
 // Fraunces at its softest, with the "wonky" letterforms: the page's voice.
 const display = "font-display tracking-tight [font-variation-settings:'SOFT'_100,'WONK'_1]";
@@ -108,7 +111,7 @@ export default function LandingPage() {
       {/* The story: one trip, chapter by chapter. */}
       <section id="the-trip" className="scroll-mt-20 border-t-2 border-dashed border-border">
         <div className="mx-auto flex max-w-6xl flex-col gap-20 px-4 py-20 sm:px-6 md:gap-28 md:py-28">
-          <div className="flex max-w-3xl flex-col gap-4">
+          <div data-reveal="rise" className="flex max-w-3xl flex-col gap-4">
             <p className={`${kicker} text-muted`}>The trip</p>
             <h2 className={`${display} text-5xl leading-none font-semibold sm:text-6xl`}>
               Four friends. One trip. <em className="font-normal">Zero awkward money talk.</em>
@@ -117,12 +120,15 @@ export default function LandingPage() {
 
           {CHAPTERS.map((c, i) => (
             <article key={c.label} id={c.id} className="grid scroll-mt-24 items-center gap-10 md:grid-cols-2 md:gap-16">
-              <div className={`flex flex-col gap-4 ${i % 2 === 1 ? "md:order-2" : ""}`}>
+              <div data-reveal="rise" className={`flex flex-col gap-4 ${i % 2 === 1 ? "md:order-2" : ""}`}>
                 <p className={`${kicker} text-on-accent-soft`}>{c.label}</p>
                 <h3 className={`${display} text-4xl leading-tight font-semibold`}>{c.title}</h3>
                 <p className="text-lg text-muted">{c.body}</p>
               </div>
-              <div>{c.prop}</div>
+              {/* The prop slides in from its own side of the page. */}
+              <div data-reveal={i % 2 === 1 ? "left" : "right"} style={at(1)}>
+                {c.prop}
+              </div>
             </article>
           ))}
         </div>
@@ -131,14 +137,14 @@ export default function LandingPage() {
       {/* Travel notes: the FAQ. */}
       <section id="faq" className="scroll-mt-20 border-t-2 border-dashed border-border">
         <div className="mx-auto grid max-w-6xl gap-10 px-4 py-20 sm:px-6 md:grid-cols-[2fr_3fr] md:gap-16 md:py-28">
-          <div className="flex flex-col gap-4">
+          <div data-reveal="rise" className="flex flex-col gap-4">
             <p className={`${kicker} text-muted`}>Travel notes</p>
             <h2 className={`${display} text-5xl leading-none font-semibold`}>Before you go.</h2>
           </div>
           <div className="flex flex-col border-t-2 border-dashed border-border">
-            {FAQ.map(({ q, a }) => (
+            {FAQ.map(({ q, a }, i) => (
               // Same `name` on every <details> makes an exclusive accordion: opening one closes the rest.
-              <details key={q} name="faq" className="faq group border-b-2 border-dashed border-border">
+              <details key={q} name="faq" style={at(i)} data-reveal="rise" className="faq group border-b-2 border-dashed border-border">
                 <summary className="flex min-h-16 list-none items-center justify-between gap-4 py-4 text-xl font-semibold transition-colors hover:text-on-accent-soft focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary">
                   {q}
                   <ChevronDown
@@ -156,7 +162,7 @@ export default function LandingPage() {
 
       {/* The ending: the trip gets its FUNDED stamp. An ink panel in both themes. */}
       <section className="px-4 pb-20 sm:px-6 md:pb-28">
-        <div className="mx-auto flex max-w-6xl flex-col items-start gap-8 overflow-hidden rounded-[2rem] bg-ink p-8 text-paper sm:p-12 md:flex-row md:items-center md:justify-between md:p-16">
+        <div data-reveal="rise" className="mx-auto flex max-w-6xl flex-col items-start gap-8 overflow-hidden rounded-[2rem] bg-ink p-8 text-paper sm:p-12 md:flex-row md:items-center md:justify-between md:p-16">
           <div className="flex flex-col gap-5">
             <Stamp tone="onInk" size="lg" tilt={-8} animate="view" className="self-start">
               Funded
