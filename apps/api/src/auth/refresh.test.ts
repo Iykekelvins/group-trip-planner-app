@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import type { AuthTokens, VerifyCodeResponse } from "@trip/shared";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { jwtVerify } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../db/client.js";
@@ -41,6 +41,15 @@ async function login(): Promise<VerifyCodeResponse> {
 
 const refresh = (refreshToken: string) => post("/auth/refresh", { refreshToken });
 
+// Pretends a token's first use happened a while ago, to step past (or stay inside) the grace window.
+async function usedSecondsAgo(refreshToken: string, seconds: number) {
+  const tokenHash = createHash("sha256").update(refreshToken).digest("hex");
+  await db
+    .update(refreshTokens)
+    .set({ usedAt: new Date(Date.now() - seconds * 1000) })
+    .where(eq(refreshTokens.tokenHash, tokenHash));
+}
+
 describe("POST /auth/refresh", () => {
   it("swaps a refresh token for a new access token and a new refresh token", async () => {
     const session = await login();
@@ -66,8 +75,9 @@ describe("POST /auth/refresh", () => {
   it("treats reuse of an old token as theft and ends the whole login", async () => {
     const session = await login();
     const { refreshToken: newest } = (await (await refresh(session.refreshToken)).json()) as AuthTokens;
+    await usedSecondsAgo(session.refreshToken, 31);
 
-    // Someone replays the first, already-used token...
+    // Someone replays the first, already-used token, past the grace window...
     const replay = await refresh(session.refreshToken);
     expect(replay.status).toBe(401);
     expect(await replay.json()).toMatchObject({ error: "invalid_refresh_token" });
@@ -76,10 +86,25 @@ describe("POST /auth/refresh", () => {
     expect((await refresh(newest)).status).toBe(401);
   });
 
-  it("lets only one of two simultaneous refreshes with the same token succeed", async () => {
+  it("lets simultaneous refreshes with the same token all succeed (two tabs, page prefetches)", async () => {
     const { refreshToken } = await login();
-    const statuses = (await Promise.all([refresh(refreshToken), refresh(refreshToken)])).map((r) => r.status);
-    expect(statuses.sort()).toEqual([200, 401]);
+    const results = await Promise.all([refresh(refreshToken), refresh(refreshToken), refresh(refreshToken)]);
+    expect(results.map((r) => r.status)).toEqual([200, 200, 200]);
+
+    // Each got its own replacement, and the login carries on with any of them.
+    const tokens = await Promise.all(results.map(async (r) => ((await r.json()) as AuthTokens).refreshToken));
+    expect(new Set(tokens).size).toBe(3);
+    for (const token of tokens) expect((await refresh(token)).status).toBe(200);
+  });
+
+  it("allows a used token again only within 30 seconds", async () => {
+    const { refreshToken } = await login();
+    await refresh(refreshToken);
+
+    await usedSecondsAgo(refreshToken, 25);
+    expect((await refresh(refreshToken)).status).toBe(200);
+    await usedSecondsAgo(refreshToken, 31);
+    expect((await refresh(refreshToken)).status).toBe(401);
   });
 
   it("rejects an expired token", async () => {
@@ -128,6 +153,22 @@ describe("POST /auth/logout", () => {
 
     await post("/auth/logout", { refreshToken: session.refreshToken });
     expect((await refresh(other.refreshToken)).status).toBe(200);
+  });
+
+  it("also blocks the grace window: a just-used token can't revive the login", async () => {
+    const session = await login();
+    const { refreshToken: rotated } = (await (await refresh(session.refreshToken)).json()) as AuthTokens;
+    await post("/auth/logout", { refreshToken: rotated });
+    expect((await refresh(session.refreshToken)).status).toBe(401);
+  });
+
+  // Smoke test: the family lock in RefreshTokensService is what stops a refresh that races a logout
+  // from leaving a live token behind; the requests rarely overlap closely enough to prove it.
+  it("leaves no live token when a refresh races a logout", async () => {
+    const session = await login();
+    await Promise.all([refresh(session.refreshToken), post("/auth/logout", { refreshToken: session.refreshToken })]);
+    const live = await db.select().from(refreshTokens).where(and(eq(refreshTokens.userId, session.user.id), isNull(refreshTokens.revokedAt)));
+    expect(live).toEqual([]);
   });
 
   it("is safe to call twice or with an unknown token", async () => {
