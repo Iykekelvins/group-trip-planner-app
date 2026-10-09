@@ -35,6 +35,9 @@ const envSchema = z
     BACHS_BASE_URL: z.string().trim().pipe(z.url()).default("https://sandbox-api.bachs.io"),
     // Verifies Bachs' webhook deliveries (from the webhook endpoint's page in Bachs' dashboard).
     BACHS_WEBHOOK_SECRET: z.string().trim().min(1).optional(),
+    // How login codes reach people. demo: shown in the app, nothing sent (free, but anyone can log
+    // in as anyone, so only for a demo with test data). A real email sender joins this list later.
+    EMAIL_MODE: z.enum(["demo"]).default("demo"),
     // Signs access tokens. Anyone holding it can forge a login as any user.
     JWT_SECRET: z.string().trim().min(32, "Use at least 32 random characters"),
   })

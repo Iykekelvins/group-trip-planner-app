@@ -1,6 +1,7 @@
 import { Body, Controller, HttpCode, Ip, Post } from "@nestjs/common";
 import {
   type RefreshTokenBody,
+  type RequestCodeResponse,
   refreshTokenSchema,
   type RequestCode,
   requestCodeSchema,
@@ -20,9 +21,13 @@ export class AuthController {
   // Same answer whether or not the email has an account, so this can't be used to discover who's signed up.
   @Post("code")
   @HttpCode(202)
-  async requestCode(@Body(new ZodValidationPipe(requestCodeSchema)) body: RequestCode, @Ip() ip: string | undefined) {
-    await this.auth.requestCode(body.email, ip ?? "unknown");
-    return { status: "sent" };
+  // In demo mode the code is in the response (see LoginCodeMailer); otherwise it's only emailed.
+  async requestCode(
+    @Body(new ZodValidationPipe(requestCodeSchema)) body: RequestCode,
+    @Ip() ip: string | undefined,
+  ): Promise<RequestCodeResponse> {
+    const { demoCode } = await this.auth.requestCode(body.email, ip ?? "unknown");
+    return { status: "sent", ...(demoCode && { demoCode }) };
   }
 
   @Post("verify")

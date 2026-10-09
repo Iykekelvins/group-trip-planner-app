@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
 import { buttonStyles } from "@/components/button-styles";
 import { Field } from "@/components/field";
 import { login } from "./actions";
@@ -11,6 +11,7 @@ export function LoginForm() {
   const [state, action, pending] = useActionState(login, initialLoginState);
   // Where to go afterwards (?next=/invite/…). The action only follows it if it stays on this site.
   const next = useSearchParams().get("next") ?? "";
+  const codeInput = useRef<HTMLInputElement>(null);
 
   return (
     <form action={action} className="flex flex-col gap-5">
@@ -28,10 +29,31 @@ export function LoginForm() {
         />
       ) : (
         <>
-          <p className="text-muted">
-            We sent a 6-digit code to <strong className="font-semibold break-all text-text">{state.email}</strong>. It
-            expires in 10 minutes.
-          </p>
+          {state.demoCode ? (
+            // Demo mode: nothing was emailed, so the code is shown here instead.
+            <div className="flex flex-col gap-3 rounded-2xl bg-accent-soft px-4 py-3 text-on-accent-soft sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm">
+                <span className="font-semibold">Demo mode:</span> no email is sent yet. Your code for{" "}
+                <span className="break-all">{state.email}</span> is{" "}
+                <strong className="font-mono text-base font-bold tracking-[0.25em]">{state.demoCode}</strong>
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (codeInput.current) codeInput.current.value = state.demoCode ?? "";
+                  codeInput.current?.focus();
+                }}
+                className="shrink-0 self-start text-sm font-bold underline underline-offset-4 hover:no-underline sm:self-auto"
+              >
+                Use it
+              </button>
+            </div>
+          ) : (
+            <p className="text-muted">
+              We sent a 6-digit code to <strong className="font-semibold break-all text-text">{state.email}</strong>. It
+              expires in 10 minutes.
+            </p>
+          )}
           <Field
             label="Code"
             name="code"
@@ -41,6 +63,7 @@ export function LoginForm() {
             maxLength={6}
             required
             autoFocus
+            ref={codeInput}
             defaultValue={state.code}
             errors={state.issues?.code}
             className="text-lg font-semibold tracking-[0.3em] tabular-nums"

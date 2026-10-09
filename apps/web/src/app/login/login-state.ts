@@ -5,6 +5,7 @@ export type LoginState = {
   sent: boolean; // a code was emailed: ask for it
   needsName: boolean; // the code was right but this email has no account yet
   code?: string; // kept while asking for a name, so it doesn't have to be typed again
+  demoCode?: string; // demo mode only: no email is sent, so the API returns the code to show here
   message?: string;
   issues?: Record<string, string[]>;
 };

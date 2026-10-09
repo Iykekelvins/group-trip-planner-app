@@ -1,6 +1,6 @@
 "use server";
 
-import { issuesByField, requestCodeSchema, verifyCodeSchema, type VerifyCodeResponse } from "@trip/shared";
+import { issuesByField, type RequestCodeResponse, requestCodeSchema, verifyCodeSchema, type VerifyCodeResponse } from "@trip/shared";
 import { redirect } from "next/navigation";
 import { api } from "@/lib/api";
 import { safeNext } from "@/lib/safe-next";
@@ -19,9 +19,9 @@ async function send(form: FormData): Promise<LoginState> {
   const parsed = requestCodeSchema.safeParse({ email });
   if (!parsed.success) return { ...initialLoginState, email, issues: issuesByField(parsed.error.issues) };
 
-  const res = await api("/auth/code", { method: "POST", body: parsed.data });
+  const res = await api<RequestCodeResponse>("/auth/code", { method: "POST", body: parsed.data });
   if (!res.ok) return { ...initialLoginState, email, message: res.error.message, issues: res.error.issues };
-  return { ...initialLoginState, email: parsed.data.email, sent: true };
+  return { ...initialLoginState, email: parsed.data.email, sent: true, demoCode: res.data.demoCode };
 }
 
 async function verify(prev: LoginState, form: FormData): Promise<LoginState> {

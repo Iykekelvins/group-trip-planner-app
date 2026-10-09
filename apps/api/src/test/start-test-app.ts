@@ -22,6 +22,9 @@ import { DB } from "../db/db.module.js";
 export class CapturingMailer {
   readonly codes = new Map<string, string>();
 
+  // Off by default, so most tests see the real-email response; the demo-mode test turns it on.
+  constructor(readonly showsCode = false) {}
+
   sendLoginCode(email: string, code: string): Promise<void> {
     this.codes.set(email, code);
     return Promise.resolve();
@@ -64,13 +67,15 @@ type Options = {
   // Rate limits are off by default: tests log in often, from one IP, into a shared database.
   // Rate-limit tests pass their own.
   loginCodeLimits?: RateLimit[];
+  // Demo mode: the code comes back in the response (EMAIL_MODE=demo).
+  demoCodes?: boolean;
 };
 
 // Boots the real app on a random free port, so tests send real HTTP requests
 // through routing, pipes, guards and the error filter, exactly like production.
 // Only the mailer, the payment provider and (by default) rate limits are swapped out.
-export async function startTestApp({ loginCodeLimits = [] }: Options = {}) {
-  const mailer = new CapturingMailer();
+export async function startTestApp({ loginCodeLimits = [], demoCodes = false }: Options = {}) {
+  const mailer = new CapturingMailer(demoCodes);
   const payments = new FakePaymentProvider();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(LoginCodeMailer)

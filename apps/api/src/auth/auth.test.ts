@@ -67,3 +67,37 @@ describe("POST /auth/code", () => {
     expect(await res.json()).toMatchObject({ error: "validation", issues: { email: [expect.any(String)] } });
   });
 });
+
+describe("demo mode (EMAIL_MODE=demo)", () => {
+  let demoApp: INestApplication;
+  let demoUrl: string;
+
+  beforeAll(async () => {
+    ({ app: demoApp, baseUrl: demoUrl } = await startTestApp({ demoCodes: true }));
+  });
+
+  afterAll(async () => {
+    await demoApp.close();
+  });
+
+  const post = (path: string, body: unknown) =>
+    fetch(`${demoUrl}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+  it("returns the code so the app can show it, and that code logs in", async () => {
+    const email = uniqueEmail();
+    const res = await post("/auth/code", { email });
+    expect(res.status).toBe(202);
+    const body = (await res.json()) as { status: string; demoCode?: string };
+    expect(body.status).toBe("sent");
+    expect(body.demoCode).toMatch(/^\d{6}$/);
+
+    const verify = await post("/auth/verify", { email, code: body.demoCode, name: "Demo" });
+    expect(verify.status).toBe(200);
+  });
+
+  it("gives no code when the request is rejected", async () => {
+    const res = await post("/auth/code", { email: "not-an-email" });
+    expect(res.status).toBe(400);
+    expect(await res.json()).not.toHaveProperty("demoCode");
+  });
+});

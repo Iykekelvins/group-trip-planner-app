@@ -40,7 +40,7 @@ export class AuthService {
     @Inject(LOGIN_CODE_LIMITS) private readonly limits: RateLimit[],
   ) {}
 
-  async requestCode(email: string, ip: string): Promise<void> {
+  async requestCode(email: string, ip: string): Promise<{ demoCode?: string }> {
     // randomInt is cryptographically secure and uniform; Math.random() is neither.
     const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
 
@@ -73,6 +73,7 @@ export class AuthService {
     });
 
     await this.mailer.sendLoginCode(email, code);
+    return this.mailer.showsCode ? { demoCode: code } : {};
   }
 
   // Counts this email's and IP's recent requests for every limit in one query (one round trip),
