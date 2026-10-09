@@ -1,5 +1,5 @@
 import { BadRequestException, type PipeTransform } from "@nestjs/common";
-import type { ApiError } from "@trip/shared";
+import { type ApiError, issuesByField } from "@trip/shared";
 import type { z } from "zod";
 
 // Runs a Zod schema on a request's body, query or params before the handler sees it.
@@ -12,12 +12,7 @@ export class ZodValidationPipe<T extends z.ZodType> implements PipeTransform<unk
     const result = this.schema.safeParse(value);
     if (result.success) return result.data;
 
-    const issues: Record<string, string[]> = {};
-    for (const issue of result.error.issues) {
-      const field = issue.path.join(".") || "_root";
-      (issues[field] ??= []).push(issue.message);
-    }
-    const body: ApiError = { error: "validation", message: "Some fields are invalid", issues };
+    const body: ApiError = { error: "validation", message: "Some fields are invalid", issues: issuesByField(result.error.issues) };
     throw new BadRequestException(body);
   }
 }
