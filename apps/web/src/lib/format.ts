@@ -7,3 +7,11 @@ const nairaWithKobo = new Intl.NumberFormat("en-NG", { style: "currency", curren
 export function formatNaira(kobo: number): string {
   return kobo % 100 === 0 ? naira.format(kobo / 100) : nairaWithKobo.format(kobo / 100);
 }
+
+// Dates as people in Lagos read them ("9 Oct 2026"), whatever the server's time zone.
+const day = new Intl.DateTimeFormat("en-NG", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Lagos" });
+
+/** 9 Oct 2026 */
+export function formatDate(iso: string): string {
+  return day.format(new Date(iso));
+}

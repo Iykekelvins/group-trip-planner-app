@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useActionState } from "react";
 import { buttonStyles } from "@/components/button-styles";
 import { Field } from "@/components/field";
@@ -8,9 +9,12 @@ import { initialLoginState } from "./login-state";
 
 export function LoginForm() {
   const [state, action, pending] = useActionState(login, initialLoginState);
+  // Where to go afterwards (?next=/invite/…). The action only follows it if it stays on this site.
+  const next = useSearchParams().get("next") ?? "";
 
   return (
     <form action={action} className="flex flex-col gap-5">
+      <input type="hidden" name="next" value={next} />
       {!state.sent ? (
         <Field
           label="Email"

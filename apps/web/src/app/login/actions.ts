@@ -3,6 +3,7 @@
 import { issuesByField, requestCodeSchema, verifyCodeSchema, type VerifyCodeResponse } from "@trip/shared";
 import { redirect } from "next/navigation";
 import { api } from "@/lib/api";
+import { safeNext } from "@/lib/safe-next";
 import { saveSession } from "@/lib/session";
 import { initialLoginState, type LoginState } from "./login-state";
 
@@ -39,5 +40,6 @@ async function verify(prev: LoginState, form: FormData): Promise<LoginState> {
   }
 
   await saveSession(res.data);
-  redirect("/groups");
+  // Back to where they were headed (an invite link, say), if that's somewhere on this site.
+  redirect(safeNext(form.get("next")) ?? "/groups");
 }

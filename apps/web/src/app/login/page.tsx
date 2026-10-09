@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { Logo } from "@/components/logo";
 import { LoginForm } from "./login-form";
 
@@ -17,7 +18,11 @@ export default function LoginPage() {
           <h1 className="font-display text-4xl font-semibold tracking-tight [font-variation-settings:'SOFT'_100]">Log in or sign up</h1>
           <p className="text-muted">No password: we&apos;ll email you a code.</p>
         </div>
-        <LoginForm />
+        {/* The form reads ?next= from the address, which only the browser knows: it renders there,
+            behind this placeholder, while the rest of the page stays static. */}
+        <Suspense fallback={<div className="h-[7.5rem] animate-pulse rounded-xl bg-neutral-soft motion-reduce:animate-none" />}>
+          <LoginForm />
+        </Suspense>
       </div>
     </main>
   );
