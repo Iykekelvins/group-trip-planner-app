@@ -15,3 +15,12 @@ const day = new Intl.DateTimeFormat("en-NG", { day: "numeric", month: "short", y
 export function formatDate(iso: string): string {
   return day.format(new Date(iso));
 }
+
+// Trip dates are calendar days ("2026-12-18"), the same everywhere, so they're read and shown in
+// UTC: converting them to a time zone could shift a day.
+const calendarDay = new Intl.DateTimeFormat("en-NG", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+/** 18–24 Dec 2026, or 28 Dec 2026 – 3 Jan 2027 across months and years. */
+export function formatDateRange(startsOn: string, endsOn: string): string {
+  return calendarDay.formatRange(new Date(`${startsOn}T00:00:00Z`), new Date(`${endsOn}T00:00:00Z`));
+}

@@ -10,3 +10,11 @@ export type InviteState = {
 };
 
 export type MemberActionState = { message?: string };
+
+export type CreateTripState = {
+  // What was typed, kept on errors so it doesn't have to be typed again.
+  values?: Record<string, string>;
+  message?: string;
+  issues?: Record<string, string[]>;
+  created?: string; // the new trip's title, for a "created" announcement
+};

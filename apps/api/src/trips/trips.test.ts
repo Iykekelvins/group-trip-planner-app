@@ -64,11 +64,13 @@ describe("GET /groups/:groupId/trips", () => {
     const { group, admin } = await createGroup({ baseUrl, db });
     const other = await createGroup({ baseUrl, db });
     await admin.post(`/groups/${group.id}/trips`, { title: "First" });
-    await admin.post(`/groups/${group.id}/trips`, { title: "Second" });
+    await admin.post(`/groups/${group.id}/trips`, { title: "Second", roughDates: "Sometime in December" });
     await other.admin.post(`/groups/${other.group.id}/trips`, { title: "Someone else's" });
 
     const res = await admin.get<TripSummary[]>(`/groups/${group.id}/trips`);
     expect(res.body.map((t) => t.title)).toEqual(["Second", "First"]);
+    // An idea's rough timing is in the list, for its card.
+    expect(res.body.map((t) => t.roughDates)).toEqual(["Sometime in December", null]);
   });
 });
 

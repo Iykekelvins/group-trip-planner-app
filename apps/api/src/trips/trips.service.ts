@@ -32,6 +32,7 @@ const summaryColumns = {
   destination: trips.destination,
   startsOn: trips.startsOn,
   endsOn: trips.endsOn,
+  roughDates: trips.roughDates,
   createdAt: trips.createdAt,
   organiserId: users.id,
   organiserName: users.name,
@@ -229,7 +230,6 @@ export class TripsService {
         ...summaryColumns,
         groupId: trips.groupId,
         description: trips.description,
-        roughDates: trips.roughDates,
         estimatedCostPerPerson: trips.estimatedCostPerPerson,
       })
       .from(trips)
@@ -246,12 +246,11 @@ export class TripsService {
       .where(eq(tripParticipants.tripId, tripId))
       .orderBy(asc(users.name));
 
-    const { groupId: tripGroupId, description, roughDates, estimatedCostPerPerson, ...summary } = row;
+    const { groupId: tripGroupId, description, estimatedCostPerPerson, ...summary } = row;
     return {
       ...toSummary(summary),
       groupId: tripGroupId,
       description,
-      roughDates,
       estimatedCostPerPerson,
       isOrganiser: row.organiserId === userId,
       participants,

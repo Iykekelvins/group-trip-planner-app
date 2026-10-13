@@ -92,6 +92,8 @@ export type TripSummary = {
   // Calendar dates ("2026-12-01"), not moments in time: the same days everywhere.
   startsOn: string | null;
   endsOn: string | null;
+  // An idea's rough timing ("sometime in December"), until confirmed dates replace it.
+  roughDates: string | null;
   organiser: { id: string; name: string };
   createdAt: string;
 };
@@ -99,7 +101,6 @@ export type TripSummary = {
 export type TripDetail = TripSummary & {
   groupId: string;
   description: string | null;
-  roughDates: string | null;
   estimatedCostPerPerson: number | null;
   isOrganiser: boolean;
   // Who's going: set when the trip is confirmed, empty before.
