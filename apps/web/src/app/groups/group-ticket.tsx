@@ -15,7 +15,7 @@ export function GroupTicket({ group }: { group: GroupSummary }) {
       href={`/groups/${group.id}`}
       className="group block rounded-3xl drop-shadow-[0_12px_18px_rgb(22_27_51/0.08)] transition-transform duration-200 hover:-translate-y-1 focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-primary motion-reduce:transition-none motion-reduce:hover:translate-y-0"
     >
-      <div className="ticket-h grid grid-rows-[auto_4rem] rounded-3xl bg-surface [--tear:calc(100%-4rem)]">
+      <div className="ticket-h grid grid-cols-1 grid-rows-[auto_4rem] rounded-3xl bg-surface [--tear:calc(100%-4rem)]">
         <div className="flex flex-col gap-3 p-5 sm:p-6">
           <p className="font-mono text-[0.7rem] tracking-widest text-muted uppercase">Group · {code}</p>
           <h2 className="font-display text-3xl leading-tight font-semibold tracking-tight break-words underline-offset-4 [font-variation-settings:'SOFT'_100] group-hover:underline">

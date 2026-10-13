@@ -54,7 +54,7 @@ async function Invite({ params }: Pick<PageProps<"/invite/[token]">, "params">) 
   const invite = res.data;
   return (
     <div className="drop-shadow-[0_18px_28px_rgb(22_27_51/0.12)]">
-      <div className="ticket-h grid grid-rows-[auto_9.5rem] rounded-3xl bg-surface [--tear:calc(100%-9.5rem)]">
+      <div className="ticket-h grid grid-cols-1 grid-rows-[auto_9.5rem] rounded-3xl bg-surface [--tear:calc(100%-9.5rem)]">
         <div className="flex flex-col gap-4 p-6">
           <p className="font-mono text-[0.7rem] tracking-widest text-muted uppercase">Invitation · Group trip</p>
           <div className="flex flex-col gap-2">

@@ -46,7 +46,7 @@ export function BoardingPass() {
     <div className="drop-shadow-[0_24px_32px_rgb(22_27_51/0.14)] md:-rotate-[1.2deg]">
       <figure
         aria-label={`Example trip: ${TRIP.from.city} to ${TRIP.to.city}, ${percent}% funded by four friends`}
-        className="ticket-h grid grid-rows-[auto_15rem] rounded-3xl bg-surface [--tear:calc(100%-15rem)] md:ticket-v md:grid-cols-[1fr_18rem] md:grid-rows-1 md:[--tear:calc(100%-18rem)]"
+        className="ticket-h grid grid-cols-1 grid-rows-[auto_15rem] rounded-3xl bg-surface [--tear:calc(100%-15rem)] md:ticket-v md:grid-cols-[1fr_18rem] md:grid-rows-1 md:[--tear:calc(100%-18rem)]"
       >
         {/* The pass */}
         <div className="flex flex-col gap-6 p-6 sm:p-8">

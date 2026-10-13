@@ -1,0 +1,148 @@
+import type { TripDetail, TripOption } from "@trip/shared";
+import { ArrowLeft } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { Stamp } from "@/components/stamp";
+import { apiAsUser } from "@/lib/auth";
+import { formatDateRange, formatNaira } from "@/lib/format";
+import { TRIP_STATUS } from "@/lib/trip-status";
+import { Ballot } from "./ballot";
+import { OpenVoting } from "./controls";
+
+export const metadata: Metadata = { title: "Trip" };
+
+// One trip. While it's being decided (idea, voting): the ballots for where and when. Once it's
+// confirmed: who's going. Funding and the plan come in later steps.
+export default function TripPage({ params }: PageProps<"/groups/[groupId]/trips/[tripId]">) {
+  return (
+    <div className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6 md:py-12">
+      <Suspense fallback={<div className="h-72 animate-pulse rounded-3xl bg-neutral-soft motion-reduce:animate-none" />}>
+        <Trip params={params} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]">, "params">) {
+  const { groupId, tripId } = await params;
+  const path = `/groups/${encodeURIComponent(groupId)}/trips/${encodeURIComponent(tripId)}`;
+  const [res, optionsRes] = await Promise.all([apiAsUser<TripDetail>(path), apiAsUser<TripOption[]>(`${path}/options`)]);
+  if (!res.ok) {
+    // Not a trip in a group this person belongs to (or a malformed id).
+    if (res.status === 404 || res.status === 400) notFound();
+    return (
+      <p role="alert" className="rounded-2xl bg-danger-soft px-5 py-4 font-medium text-on-danger-soft">
+        {res.error.message ?? "Couldn't load this trip."} Try reloading the page.
+      </p>
+    );
+  }
+
+  const trip = res.data;
+  const options = optionsRes.ok ? optionsRes.data : [];
+  const status = TRIP_STATUS[trip.status];
+  const deciding = trip.status === "idea" || trip.status === "voting";
+  const when = trip.startsOn && trip.endsOn ? formatDateRange(trip.startsOn, trip.endsOn) : trip.roughDates;
+
+  return (
+    <>
+      <Link
+        href={`/groups/${trip.groupId}`}
+        className="inline-flex items-center gap-2 self-start font-mono text-xs font-bold tracking-widest text-muted uppercase transition-colors hover:text-text"
+      >
+        <ArrowLeft size={16} aria-hidden="true" /> Back to the group
+      </Link>
+
+      {/* The trip as a ticket: the essentials on the main part, the organiser on the stub. */}
+      <header className="drop-shadow-[0_18px_28px_rgb(22_27_51/0.1)]">
+        <div className="ticket-h grid grid-cols-1 grid-rows-[auto_3.5rem] rounded-3xl bg-surface [--tear:calc(100%-3.5rem)]">
+          <div className="flex flex-col gap-5 p-6 sm:p-8">
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex min-w-0 flex-col gap-2">
+                <p className="font-mono text-[0.7rem] tracking-widest text-muted uppercase">Trip</p>
+                <h1 className="font-display text-4xl leading-none font-semibold tracking-tight break-words [font-variation-settings:'SOFT'_100,'WONK'_1] sm:text-5xl">
+                  {trip.title}
+                </h1>
+              </div>
+              <Stamp tone={status.tone} tilt={-6} className="mt-1 shrink-0">
+                {status.label}
+              </Stamp>
+            </div>
+            {trip.description && <p className="max-w-2xl text-muted">{trip.description}</p>}
+            <dl className="grid grid-cols-2 gap-4 border-t-2 border-dashed border-border pt-4 sm:grid-cols-3">
+              <div>
+                <dt className="font-mono text-[0.7rem] tracking-widest text-muted uppercase">Where</dt>
+                <dd className="font-semibold">{trip.destination ?? "To be decided"}</dd>
+              </div>
+              <div>
+                <dt className="font-mono text-[0.7rem] tracking-widest text-muted uppercase">When</dt>
+                <dd className="font-semibold">{when ?? "To be decided"}</dd>
+              </div>
+              <div>
+                <dt className="font-mono text-[0.7rem] tracking-widest text-muted uppercase">Rough cost each</dt>
+                <dd className="font-mono font-bold">
+                  {trip.estimatedCostPerPerson === null ? "Not set" : formatNaira(trip.estimatedCostPerPerson)}
+                </dd>
+              </div>
+            </dl>
+          </div>
+          <p className="flex items-center border-t-2 border-dashed border-border px-6 font-mono text-xs tracking-widest text-muted uppercase sm:px-8">
+            Organised by {trip.isOrganiser ? "you" : trip.organiser.name}
+          </p>
+        </div>
+      </header>
+
+      {deciding && (
+        <section aria-labelledby="decide-heading" className="flex flex-col gap-5">
+          <div className="flex flex-col gap-2">
+            <h2 id="decide-heading" className="font-display text-3xl font-semibold tracking-tight [font-variation-settings:'SOFT'_100]">
+              {trip.status === "voting" ? "Voting is open" : "Decide together"}
+            </h2>
+            <p className="max-w-2xl text-muted">
+              {trip.status === "voting"
+                ? "Vote for every option that works for you. You can change your mind until the organiser confirms the trip."
+                : "Anyone can suggest destinations and dates. When there are a few to choose from, the organiser opens voting."}
+            </p>
+          </div>
+
+          {trip.isOrganiser && trip.status === "idea" && <OpenVoting groupId={trip.groupId} tripId={trip.id} />}
+
+          <div className="grid items-start gap-6 lg:grid-cols-2">
+            <Ballot
+              groupId={trip.groupId}
+              tripId={trip.id}
+              status={trip.status}
+              kind="destination"
+              title="Where to?"
+              options={options.filter((o) => o.kind === "destination")}
+            />
+            <Ballot
+              groupId={trip.groupId}
+              tripId={trip.id}
+              status={trip.status}
+              kind="dates"
+              title="When?"
+              options={options.filter((o) => o.kind === "dates")}
+            />
+          </div>
+        </section>
+      )}
+
+      {trip.participants.length > 0 && (
+        <section aria-labelledby="going-heading" className="flex flex-col gap-3">
+          <h2 id="going-heading" className="font-display text-3xl font-semibold tracking-tight [font-variation-settings:'SOFT'_100]">
+            Who&apos;s going
+          </h2>
+          <ul className="flex flex-wrap gap-2">
+            {trip.participants.map((p) => (
+              <li key={p.id} className="rounded-full bg-primary-soft px-4 py-1.5 font-semibold text-on-primary-soft">
+                {p.name}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}

@@ -89,7 +89,7 @@ async function Group({ params }: Pick<PageProps<"/groups/[groupId]">, "params">)
                 <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-1">
                   {tripsRes.data.map((t) => (
                     <li key={t.id}>
-                      <TripTicket trip={t} myId={me.id} />
+                      <TripTicket groupId={group.id} trip={t} myId={me.id} />
                     </li>
                   ))}
                 </ul>
@@ -100,7 +100,7 @@ async function Group({ params }: Pick<PageProps<"/groups/[groupId]">, "params">)
 
         {/* The members as a passenger manifest. */}
         <section aria-labelledby="manifest-heading" className="drop-shadow-[0_12px_18px_rgb(22_27_51/0.08)]">
-          <div className="ticket-h grid grid-rows-[3.5rem_auto] rounded-3xl bg-surface [--tear:3.5rem]">
+          <div className="ticket-h grid grid-cols-1 grid-rows-[3.5rem_auto] rounded-3xl bg-surface [--tear:3.5rem]">
             <div className="flex items-center justify-between gap-3 px-5 sm:px-6">
               <h2 id="manifest-heading" className="font-mono text-[0.7rem] tracking-widest text-muted uppercase">
                 Passenger manifest

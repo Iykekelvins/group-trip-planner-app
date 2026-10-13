@@ -1,0 +1,11 @@
+// What the trip page's forms show after a submit. Lives outside actions.ts because a
+// "use server" file may only export async functions.
+
+export type AddOptionState = {
+  values?: Record<string, string>; // kept on errors, so nothing has to be typed again
+  message?: string;
+  issues?: Record<string, string[]>;
+  added?: number; // bumps on each success, to announce it and reset the form
+};
+
+export type ActionResult = { message?: string };
