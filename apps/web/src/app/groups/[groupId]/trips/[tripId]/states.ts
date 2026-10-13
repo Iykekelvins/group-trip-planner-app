@@ -17,3 +17,10 @@ export type ConfirmState = {
 };
 
 export type GoingState = { values?: string[]; message?: string; issues?: Record<string, string[]> };
+
+export type BudgetItemState = {
+  values?: Record<string, string>;
+  message?: string;
+  issues?: Record<string, string[]>;
+  added?: number; // bumps on each success, to announce it and reset the form
+};

@@ -2,6 +2,7 @@
 
 import {
   confirmTripSchema,
+  createBudgetItemSchema,
   createTripOptionSchema,
   issuesByField,
   type TripOption,
@@ -10,7 +11,8 @@ import {
 } from "@trip/shared";
 import { refresh } from "next/cache";
 import { apiAsUser } from "@/lib/auth";
-import type { ActionResult, AddOptionState, ConfirmState, GoingState } from "./states";
+import { nairaInputToKobo } from "@/lib/naira-input";
+import type { ActionResult, AddOptionState, BudgetItemState, ConfirmState, GoingState } from "./states";
 
 // The API decides who may do what (any member suggests and votes; the organiser opens voting)
 // and when (options only before confirmation, votes only while voting is open). These actions
@@ -86,6 +88,32 @@ export async function updateGoing(groupId: string, tripId: string, _prev: GoingS
 
   const res = await apiAsUser(`${tripPath(groupId, tripId)}/participants`, { method: "PUT", body: parsed.data });
   if (!res.ok) return { values, message: res.error.message ?? "That didn't save. Try again.", issues: res.error.issues };
+  refresh();
+  return {};
+}
+
+// A line on the budget ("Flights", ₦180,000). The organiser's, until funding starts.
+export async function addBudgetItem(groupId: string, tripId: string, prev: BudgetItemState, form: FormData): Promise<BudgetItemState> {
+  const values = Object.fromEntries(["category", "label", "amount"].map((k) => [k, String(form.get(k) ?? "")])) as Record<
+    "category" | "label" | "amount",
+    string
+  >;
+  const amount = nairaInputToKobo(values.amount);
+  if ("error" in amount) return { values, issues: { amount: [amount.error] } };
+  if (amount.kobo === null) return { values, issues: { amount: ["How much?"] } };
+
+  const parsed = createBudgetItemSchema.safeParse({ category: values.category, label: values.label, amount: amount.kobo });
+  if (!parsed.success) return { values, issues: issuesByField(parsed.error.issues) };
+
+  const res = await apiAsUser(`${tripPath(groupId, tripId)}/budget`, { method: "POST", body: parsed.data });
+  if (!res.ok) return { values, message: res.error.message ?? "That line wasn't added. Try again.", issues: res.error.issues };
+  refresh();
+  return { added: (prev.added ?? 0) + 1, values: { category: values.category } }; // keep the category for the next line
+}
+
+export async function removeBudgetItem(groupId: string, tripId: string, itemId: string): Promise<ActionResult> {
+  const res = await apiAsUser(`${tripPath(groupId, tripId)}/budget/${encodeURIComponent(itemId)}`, { method: "DELETE" });
+  if (!res.ok) return { message: res.error.message ?? "That line wasn't removed. Try again." };
   refresh();
   return {};
 }

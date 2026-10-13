@@ -1,4 +1,4 @@
-import type { GroupDetail, TripDetail, TripOption } from "@trip/shared";
+import type { Budget as BudgetData, GroupDetail, TripDetail, TripOption } from "@trip/shared";
 import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -9,6 +9,7 @@ import { apiAsUser } from "@/lib/auth";
 import { formatDateRange, formatNaira } from "@/lib/format";
 import { TRIP_STATUS } from "@/lib/trip-status";
 import { Ballot, leadersOf } from "./ballot";
+import { Budget } from "./budget";
 import { ConfirmForm } from "./confirm-form";
 import { GoingForm } from "./going-form";
 import { OpenVoting } from "./controls";
@@ -17,7 +18,7 @@ export const metadata: Metadata = { title: "Trip" };
 
 // One trip. While it's being decided (idea, voting): the ballots for where and when, and for the
 // organiser, the form that confirms it. Once it's confirmed: who's going (which the organiser
-// can still change until funding starts). Funding and the plan come in later steps.
+// can still change until funding starts). The budget throughout. The funding plan comes later.
 export default function TripPage({ params }: PageProps<"/groups/[groupId]/trips/[tripId]">) {
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6 md:py-12">
@@ -36,7 +37,11 @@ function clearLeader(options: TripOption[]) {
 async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]">, "params">) {
   const { groupId, tripId } = await params;
   const path = `/groups/${encodeURIComponent(groupId)}/trips/${encodeURIComponent(tripId)}`;
-  const [res, optionsRes] = await Promise.all([apiAsUser<TripDetail>(path), apiAsUser<TripOption[]>(`${path}/options`)]);
+  const [res, optionsRes, budgetRes] = await Promise.all([
+    apiAsUser<TripDetail>(path),
+    apiAsUser<TripOption[]>(`${path}/options`),
+    apiAsUser<BudgetData>(`${path}/budget`),
+  ]);
   if (!res.ok) {
     // Not a trip in a group this person belongs to (or a malformed id).
     if (res.status === 404 || res.status === 400) notFound();
@@ -189,6 +194,10 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
             />
           )}
         </section>
+      )}
+
+      {budgetRes.ok && (
+        <Budget groupId={trip.groupId} tripId={trip.id} status={trip.status} isOrganiser={trip.isOrganiser} budget={budgetRes.data} />
       )}
     </>
   );
