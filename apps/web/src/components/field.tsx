@@ -4,21 +4,22 @@ type FieldProps = ComponentProps<"input"> & { label: string; name: string; error
 
 // A labelled input with its errors (from the shared Zod schemas or the API's `issues`) underneath,
 // linked by aria-describedby so screen readers read them with the field.
-export function Field({ label, name, errors, hint, className = "", ...input }: FieldProps) {
-  const describedBy = [hint && `${name}-hint`, errors && `${name}-error`].filter(Boolean).join(" ") || undefined;
+// `id` defaults to the name; pass one when two forms on a page share field names.
+export function Field({ label, name, id = name, errors, hint, className = "", ...input }: FieldProps) {
+  const describedBy = [hint && `${id}-hint`, errors && `${id}-error`].filter(Boolean).join(" ") || undefined;
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={name} className="text-sm font-semibold">
+      <label htmlFor={id} className="text-sm font-semibold">
         {label}
       </label>
       {hint && (
-        <p id={`${name}-hint`} className="text-sm text-muted">
+        <p id={`${id}-hint`} className="text-sm text-muted">
           {hint}
         </p>
       )}
       {/* text-base (16px) stops iOS Safari zooming in when the input is focused. */}
       <input
-        id={name}
+        id={id}
         name={name}
         aria-invalid={errors ? true : undefined}
         aria-describedby={describedBy}
@@ -26,7 +27,7 @@ export function Field({ label, name, errors, hint, className = "", ...input }: F
         {...input}
       />
       {errors && (
-        <p id={`${name}-error`} className="text-sm font-medium text-danger">
+        <p id={`${id}-error`} className="text-sm font-medium text-danger">
           {errors.join(". ")}
         </p>
       )}

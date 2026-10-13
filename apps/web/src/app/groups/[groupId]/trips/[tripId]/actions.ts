@@ -1,9 +1,9 @@
 "use server";
 
-import { createTripOptionSchema, issuesByField, type TripOption, type TripStatus } from "@trip/shared";
+import { confirmTripSchema, createTripOptionSchema, issuesByField, type TripOption, type TripStatus } from "@trip/shared";
 import { refresh } from "next/cache";
 import { apiAsUser } from "@/lib/auth";
-import type { ActionResult, AddOptionState } from "./states";
+import type { ActionResult, AddOptionState, ConfirmState } from "./states";
 
 // The API decides who may do what (any member suggests and votes; the organiser opens voting)
 // and when (options only before confirmation, votes only while voting is open). These actions
@@ -48,6 +48,24 @@ export async function vote(groupId: string, tripId: string, optionId: string, in
 export async function moveTrip(groupId: string, tripId: string, to: TripStatus): Promise<ActionResult> {
   const res = await apiAsUser(`${tripPath(groupId, tripId)}/status`, { method: "POST", body: { to } });
   if (!res.ok) return { message: res.error.message ?? "That didn't work. Try again." };
+  refresh();
+  return {};
+}
+
+// The organiser locks in the final destination, dates and who's going. On success the page
+// re-renders as a confirmed trip, so there's nothing to return.
+export async function confirmTrip(groupId: string, tripId: string, _prev: ConfirmState, form: FormData): Promise<ConfirmState> {
+  const values = {
+    destination: String(form.get("destination") ?? ""),
+    startsOn: String(form.get("startsOn") ?? ""),
+    endsOn: String(form.get("endsOn") ?? ""),
+    participantIds: form.getAll("participantIds").map(String), // one entry per ticked box
+  };
+  const parsed = confirmTripSchema.safeParse(values);
+  if (!parsed.success) return { values, issues: issuesByField(parsed.error.issues) };
+
+  const res = await apiAsUser(`${tripPath(groupId, tripId)}/confirm`, { method: "POST", body: parsed.data });
+  if (!res.ok) return { values, message: res.error.message ?? "The trip wasn't confirmed. Try again.", issues: res.error.issues };
   refresh();
   return {};
 }

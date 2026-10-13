@@ -3,8 +3,14 @@ import { Stamp } from "@/components/stamp";
 import { formatDateRange } from "@/lib/format";
 import { AddOptionForm, VoteButton } from "./controls";
 
-const optionLabel = (o: TripOption) =>
+export const optionLabel = (o: TripOption) =>
   o.kind === "destination" ? (o.label ?? "") : o.startsOn && o.endsOn ? formatDateRange(o.startsOn, o.endsOn) : "";
+
+// The option(s) with the most votes; none while nobody has voted.
+export function leadersOf(options: TripOption[]) {
+  const top = Math.max(0, ...options.map((o) => o.voteCount));
+  return options.filter((o) => o.voteCount === top && top > 0);
+}
 
 // One ballot ("Where to?" or "When?"), like a whiteboard tally: each option with its tally marks
 // and who voted (votes are open between friends). The front-runner gets a stamp while voting is on.
@@ -25,8 +31,7 @@ export function Ballot({
 }) {
   const voting = status === "voting";
   const open = status === "idea" || status === "voting"; // options can still be added
-  const top = Math.max(0, ...options.map((o) => o.voteCount));
-  const leaders = options.filter((o) => o.voteCount === top && top > 0);
+  const leaders = leadersOf(options);
 
   return (
     <section aria-label={title} className="flex flex-col gap-4 rounded-3xl border-2 border-border bg-surface p-5 sm:p-6">

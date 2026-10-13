@@ -1,4 +1,4 @@
-import type { TripDetail, TripOption } from "@trip/shared";
+import type { GroupDetail, TripDetail, TripOption } from "@trip/shared";
 import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -8,13 +8,15 @@ import { Stamp } from "@/components/stamp";
 import { apiAsUser } from "@/lib/auth";
 import { formatDateRange, formatNaira } from "@/lib/format";
 import { TRIP_STATUS } from "@/lib/trip-status";
-import { Ballot } from "./ballot";
+import { Ballot, leadersOf } from "./ballot";
+import { ConfirmForm } from "./confirm-form";
 import { OpenVoting } from "./controls";
 
 export const metadata: Metadata = { title: "Trip" };
 
-// One trip. While it's being decided (idea, voting): the ballots for where and when. Once it's
-// confirmed: who's going. Funding and the plan come in later steps.
+// One trip. While it's being decided (idea, voting): the ballots for where and when, and for the
+// organiser, the form that confirms it. Once it's confirmed: who's going. Funding and the plan
+// come in later steps.
 export default function TripPage({ params }: PageProps<"/groups/[groupId]/trips/[tripId]">) {
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6 md:py-12">
@@ -23,6 +25,11 @@ export default function TripPage({ params }: PageProps<"/groups/[groupId]/trips/
       </Suspense>
     </div>
   );
+}
+
+function clearLeader(options: TripOption[]) {
+  const leaders = leadersOf(options);
+  return leaders.length === 1 ? leaders[0] : undefined;
 }
 
 async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]">, "params">) {
@@ -44,6 +51,20 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
   const status = TRIP_STATUS[trip.status];
   const deciding = trip.status === "idea" || trip.status === "voting";
   const when = trip.startsOn && trip.endsOn ? formatDateRange(trip.startsOn, trip.endsOn) : trip.roughDates;
+
+  // Only the organiser confirms, so only they need the member list for "who's going".
+  const canConfirm = trip.isOrganiser && deciding;
+  const groupRes = canConfirm ? await apiAsUser<GroupDetail>(`/groups/${encodeURIComponent(trip.groupId)}`) : null;
+  const members = groupRes?.ok ? groupRes.data.members : [];
+  // Pre-fill with a clear leader on each ballot. A tie or no votes: left for the organiser to
+  // decide (the idea's rough destination, if it had one, stands in for the place).
+  const place = clearLeader(options.filter((o) => o.kind === "destination"));
+  const dates = clearLeader(options.filter((o) => o.kind === "dates"));
+  const prefill = {
+    destination: place?.label ?? trip.destination ?? "",
+    startsOn: dates?.startsOn ?? "",
+    endsOn: dates?.endsOn ?? "",
+  };
 
   return (
     <>
@@ -126,6 +147,18 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
               options={options.filter((o) => o.kind === "dates")}
             />
           </div>
+
+          {canConfirm && members.length > 0 && (
+            <ConfirmForm
+              // A fresh form when the leaders change, so the pre-fill follows the votes.
+              key={`${prefill.destination}|${prefill.startsOn}|${prefill.endsOn}`}
+              groupId={trip.groupId}
+              tripId={trip.id}
+              prefill={prefill}
+              members={members}
+              myId={trip.organiser.id}
+            />
+          )}
         </section>
       )}
 

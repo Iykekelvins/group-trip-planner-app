@@ -9,3 +9,9 @@ export type AddOptionState = {
 };
 
 export type ActionResult = { message?: string };
+
+export type ConfirmState = {
+  values?: { destination: string; startsOn: string; endsOn: string; participantIds: string[] };
+  message?: string;
+  issues?: Record<string, string[]>;
+};
