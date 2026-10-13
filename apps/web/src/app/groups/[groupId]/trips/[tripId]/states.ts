@@ -15,3 +15,5 @@ export type ConfirmState = {
   message?: string;
   issues?: Record<string, string[]>;
 };
+
+export type GoingState = { values?: string[]; message?: string; issues?: Record<string, string[]> };

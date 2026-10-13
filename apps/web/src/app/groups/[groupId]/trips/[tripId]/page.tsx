@@ -10,13 +10,14 @@ import { formatDateRange, formatNaira } from "@/lib/format";
 import { TRIP_STATUS } from "@/lib/trip-status";
 import { Ballot, leadersOf } from "./ballot";
 import { ConfirmForm } from "./confirm-form";
+import { GoingForm } from "./going-form";
 import { OpenVoting } from "./controls";
 
 export const metadata: Metadata = { title: "Trip" };
 
 // One trip. While it's being decided (idea, voting): the ballots for where and when, and for the
-// organiser, the form that confirms it. Once it's confirmed: who's going. Funding and the plan
-// come in later steps.
+// organiser, the form that confirms it. Once it's confirmed: who's going (which the organiser
+// can still change until funding starts). Funding and the plan come in later steps.
 export default function TripPage({ params }: PageProps<"/groups/[groupId]/trips/[tripId]">) {
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6 md:py-12">
@@ -52,9 +53,11 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
   const deciding = trip.status === "idea" || trip.status === "voting";
   const when = trip.startsOn && trip.endsOn ? formatDateRange(trip.startsOn, trip.endsOn) : trip.roughDates;
 
-  // Only the organiser confirms, so only they need the member list for "who's going".
+  // Only the organiser picks who's going (when confirming, and after until funding starts), so
+  // only they need the group's member list.
   const canConfirm = trip.isOrganiser && deciding;
-  const groupRes = canConfirm ? await apiAsUser<GroupDetail>(`/groups/${encodeURIComponent(trip.groupId)}`) : null;
+  const canChangeGoing = trip.isOrganiser && trip.status === "confirmed";
+  const groupRes = canConfirm || canChangeGoing ? await apiAsUser<GroupDetail>(`/groups/${encodeURIComponent(trip.groupId)}`) : null;
   const members = groupRes?.ok ? groupRes.data.members : [];
   // Pre-fill with a clear leader on each ballot. A tie or no votes: left for the organiser to
   // decide (the idea's rough destination, if it had one, stands in for the place).
@@ -174,6 +177,17 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
               </li>
             ))}
           </ul>
+          {canChangeGoing && members.length > 0 && (
+            <GoingForm
+              // A fresh (closed) form once the list changes.
+              key={trip.participants.map((p) => p.id).join(",")}
+              groupId={trip.groupId}
+              tripId={trip.id}
+              members={members}
+              going={trip.participants.map((p) => p.id)}
+              myId={trip.organiser.id}
+            />
+          )}
         </section>
       )}
     </>

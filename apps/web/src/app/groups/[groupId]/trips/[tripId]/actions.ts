@@ -1,9 +1,16 @@
 "use server";
 
-import { confirmTripSchema, createTripOptionSchema, issuesByField, type TripOption, type TripStatus } from "@trip/shared";
+import {
+  confirmTripSchema,
+  createTripOptionSchema,
+  issuesByField,
+  type TripOption,
+  type TripStatus,
+  updateParticipantsSchema,
+} from "@trip/shared";
 import { refresh } from "next/cache";
 import { apiAsUser } from "@/lib/auth";
-import type { ActionResult, AddOptionState, ConfirmState } from "./states";
+import type { ActionResult, AddOptionState, ConfirmState, GoingState } from "./states";
 
 // The API decides who may do what (any member suggests and votes; the organiser opens voting)
 // and when (options only before confirmation, votes only while voting is open). These actions
@@ -66,6 +73,19 @@ export async function confirmTrip(groupId: string, tripId: string, _prev: Confir
 
   const res = await apiAsUser(`${tripPath(groupId, tripId)}/confirm`, { method: "POST", body: parsed.data });
   if (!res.ok) return { values, message: res.error.message ?? "The trip wasn't confirmed. Try again.", issues: res.error.issues };
+  refresh();
+  return {};
+}
+
+// Someone drops out or joins after confirmation. The API allows it until funding starts, when
+// everyone's share is frozen.
+export async function updateGoing(groupId: string, tripId: string, _prev: GoingState, form: FormData): Promise<GoingState> {
+  const values = form.getAll("participantIds").map(String);
+  const parsed = updateParticipantsSchema.safeParse({ participantIds: values });
+  if (!parsed.success) return { values, issues: issuesByField(parsed.error.issues) };
+
+  const res = await apiAsUser(`${tripPath(groupId, tripId)}/participants`, { method: "PUT", body: parsed.data });
+  if (!res.ok) return { values, message: res.error.message ?? "That didn't save. Try again.", issues: res.error.issues };
   refresh();
   return {};
 }

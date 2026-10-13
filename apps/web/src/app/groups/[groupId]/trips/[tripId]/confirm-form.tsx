@@ -1,10 +1,11 @@
 "use client";
 
-import { Check, TicketCheck } from "lucide-react";
+import { TicketCheck } from "lucide-react";
 import { useActionState } from "react";
 import { buttonStyles } from "@/components/button-styles";
 import { Field } from "@/components/field";
 import { confirmTrip } from "./actions";
+import { PeoplePicker } from "./people-picker";
 import type { ConfirmState } from "./states";
 
 type Prefill = { destination: string; startsOn: string; endsOn: string };
@@ -27,7 +28,6 @@ export function ConfirmForm({
 }) {
   const [state, action, pending] = useActionState(confirmTrip.bind(null, groupId, tripId), {} as ConfirmState);
   const v = state.values ?? { ...prefill, participantIds: members.map((m) => m.id) };
-  const going = new Set(v.participantIds);
 
   return (
     <details className="group rounded-3xl border-2 border-primary bg-surface">
@@ -74,32 +74,13 @@ export function ConfirmForm({
           />
         </div>
 
-        <fieldset aria-describedby={state.issues?.participantIds ? "confirm-going-error" : undefined} className="flex flex-col gap-2">
-          <legend className="mb-2 text-sm font-semibold">Who&apos;s going</legend>
-          <ul className="flex flex-wrap gap-2">
-            {members.map((m) => (
-              <li key={m.id}>
-                {/* A pill-shaped checkbox: the real input stays (keyboard, forms without JS), drawn as a chip. */}
-                <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full border-2 border-border px-4 py-1.5 font-semibold transition-colors has-checked:border-primary has-checked:bg-primary-soft has-checked:text-on-primary-soft has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary">
-                  <input
-                    type="checkbox"
-                    name="participantIds"
-                    value={m.id}
-                    defaultChecked={going.has(m.id)}
-                    className="peer sr-only"
-                  />
-                  <Check size={16} className="hidden peer-checked:block" aria-hidden="true" />
-                  {m.id === myId ? `${m.name} (you)` : m.name}
-                </label>
-              </li>
-            ))}
-          </ul>
-          {state.issues?.participantIds && (
-            <p id="confirm-going-error" className="text-sm font-medium text-danger">
-              {state.issues.participantIds.join(". ")}
-            </p>
-          )}
-        </fieldset>
+        <PeoplePicker
+          id="confirm-going"
+          members={members}
+          picked={v.participantIds}
+          myId={myId}
+          errors={state.issues?.participantIds}
+        />
 
         {state.message && (
           <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm font-medium text-on-danger-soft">
