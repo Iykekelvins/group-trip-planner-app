@@ -50,7 +50,7 @@ describe("leaving", () => {
     const { group, admin } = await groupWith("Bola");
     const res = await admin.del(`/groups/${group.id}/members/me`);
     expect(res.status).toBe(409);
-    expect(res.body).toEqual({ error: "last_admin", message: "Make someone else an admin before you leave" });
+    expect(res.body).toEqual({ error: "last_admin", message: "Make someone else an organiser before you leave" });
   });
 
   it("lets an admin leave once someone else is admin", async () => {
@@ -103,7 +103,7 @@ describe("removing members", () => {
     await admin.post(`/groups/${group.id}/members/${bola!.user.id}/admin`);
     const res = await bola!.del(`/groups/${group.id}/members/${admin.user.id}`);
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ error: "forbidden", message: "Admins can't be removed" });
+    expect(res.body).toEqual({ error: "forbidden", message: "Organisers can't be removed" });
   });
 
   it("returns 404 for someone who isn't a member, or a malformed id", async () => {

@@ -1,17 +1,17 @@
 "use client";
 
-import { Check, Copy, Link2, Share2 } from "lucide-react";
+import { Check, Copy, Link2, Link2Off, Share2 } from "lucide-react";
 import { useActionState, useState } from "react";
 import { buttonStyles } from "@/components/button-styles";
 import { formatDate } from "@/lib/format";
-import { createInvite } from "./actions";
-import type { InviteState } from "./invite-state";
+import { inviteAction } from "./actions";
+import type { InviteState } from "./states";
 
-// Organisers only. Makes a link that anyone can open to join the group, then copies or shares it.
-// The link is built here from the browser's own address, so it's right on any host (localhost,
-// a preview deployment, production) without the server having to know its public URL.
+// Organisers only. Makes a link that anyone can open to join the group, copies or shares it, and
+// switches it off. The link is built here from the browser's own address, so it's right on any
+// host (localhost, a preview deployment, production) without the server knowing its public URL.
 export function InvitePanel({ groupId, groupName }: { groupId: string; groupName: string }) {
-  const [state, action, pending] = useActionState(createInvite.bind(null, groupId), {} as InviteState);
+  const [state, action, pending] = useActionState(inviteAction.bind(null, groupId), {} as InviteState);
   const [copied, setCopied] = useState(false);
   // Only ever set in the browser (after "Create link"), so reading window/navigator here is safe.
   const link = state.token ? `${window.location.origin}/invite/${state.token}` : null;
@@ -70,20 +70,38 @@ export function InvitePanel({ groupId, groupName }: { groupId: string; groupName
         </div>
       )}
 
+      {state.turnedOff && (
+        <p role="status" className="rounded-xl bg-neutral-soft px-4 py-3 text-sm font-medium text-on-neutral-soft">
+          The invite link is off. Nobody can join with it any more.
+        </p>
+      )}
+
       {state.message && (
         <p role="alert" className="rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-on-danger-soft">
           {state.message}
         </p>
       )}
 
-      <form action={action}>
+      <form action={action} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <button
           type="submit"
+          name="intent"
+          value="create"
           disabled={pending}
           className={buttonStyles({ variant: link ? "outline" : "primary", className: "w-full sm:w-auto" })}
         >
           <Link2 size={18} aria-hidden="true" />
-          {pending ? "Making a link…" : link ? "Make a new link" : "Create invite link"}
+          {pending ? "One moment…" : link ? "Make a new link" : "Create invite link"}
+        </button>
+        {/* Works on whatever link is live, even one made on an earlier visit. */}
+        <button
+          type="submit"
+          name="intent"
+          value="off"
+          disabled={pending}
+          className={buttonStyles({ variant: "quiet", size: "sm", className: "self-start sm:self-auto" })}
+        >
+          <Link2Off size={16} aria-hidden="true" /> Turn off link
         </button>
       </form>
       {link && <p className="-mt-2 text-sm text-muted">A new link turns this one off.</p>}

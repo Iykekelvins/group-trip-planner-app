@@ -53,7 +53,7 @@ export class MembersService {
       if (me.role === "admin" && otherAdmins.length === 0) {
         throw new ConflictException({
           error: "last_admin",
-          message: "Make someone else an admin before you leave",
+          message: "Make someone else an organiser before you leave",
         } satisfies ApiError);
       }
 
@@ -67,7 +67,7 @@ export class MembersService {
     await this.changeMembership(groupId, async (tx) => {
       const target = await this.findMember(tx, groupId, targetId);
       if (target.role === "admin") {
-        throw new ForbiddenException({ error: "forbidden", message: "Admins can't be removed" } satisfies ApiError);
+        throw new ForbiddenException({ error: "forbidden", message: "Organisers can't be removed" } satisfies ApiError);
       }
       await this.assertFreeToGo(tx, groupId, targetId, "they");
       await this.releaseFromPlannedTrips(tx, groupId, targetId);

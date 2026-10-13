@@ -49,6 +49,7 @@
   --warning-soft: #fbecd0;
   --on-warning-soft: #743c05;
   --danger: #b42318;
+  --on-danger: #ffffff;
   --danger-soft: #fbe3df;
   --on-danger-soft: #9b1c13;
 
@@ -90,6 +91,7 @@
     --warning-soft: #3a2a0c;
     --on-warning-soft: #f8cd7b;
     --danger: #ff7a6e;
+    --on-danger: #2a0b08;
     --danger-soft: #3a1512;
     --on-danger-soft: #ff9b91;
 
@@ -124,6 +126,7 @@
   --color-warning-soft: var(--warning-soft);
   --color-on-warning-soft: var(--on-warning-soft);
   --color-danger: var(--danger);
+  --color-on-danger: var(--on-danger);
   --color-danger-soft: var(--danger-soft);
   --color-on-danger-soft: var(--on-danger-soft);
   --color-neutral-soft: var(--neutral-soft);

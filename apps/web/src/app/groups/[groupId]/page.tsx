@@ -9,6 +9,7 @@ import { apiAsUser, currentUser } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { groupCode } from "../group-ticket";
 import { InvitePanel } from "./invite-panel";
+import { LeaveGroup, MemberActions } from "./member-actions";
 
 export const metadata: Metadata = { title: "Group" };
 
@@ -75,17 +76,23 @@ async function Group({ params }: Pick<PageProps<"/groups/[groupId]">, "params">)
             </div>
             <ol className="flex flex-col divide-y-2 divide-dashed divide-border border-t-2 border-dashed border-border">
               {group.members.map((m, i) => (
-                <li key={m.id} className="flex items-center gap-4 px-5 py-4 sm:px-6">
-                  <span className="w-6 shrink-0 font-mono text-xs text-muted">{String(i + 1).padStart(2, "0")}</span>
-                  <div className="flex min-w-0 flex-1 flex-col">
+                <li key={m.id} className="flex items-start gap-4 px-5 py-4 sm:px-6">
+                  <span className="w-6 shrink-0 pt-1 font-mono text-xs text-muted">{String(i + 1).padStart(2, "0")}</span>
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <span className="truncate font-semibold">
                       {m.name}
                       {m.id === me.id && <span className="font-normal text-muted"> (you)</span>}
                     </span>
                     <span className="font-mono text-xs text-muted">Joined {formatDate(m.joinedAt)}</span>
+                    {/* Organisers manage members; other organisers (and you) can't be changed. */}
+                    {isOrganiser && m.role === "member" && m.id !== me.id && (
+                      <div className="mt-1">
+                        <MemberActions groupId={group.id} userId={m.id} name={m.name} />
+                      </div>
+                    )}
                   </div>
                   {m.role === "admin" && (
-                    <Stamp tone="accent" tilt={-5}>
+                    <Stamp tone="accent" tilt={-5} className="mt-0.5">
                       Organiser
                     </Stamp>
                   )}
@@ -104,6 +111,9 @@ async function Group({ params }: Pick<PageProps<"/groups/[groupId]">, "params">)
             Want someone else along? Ask an organiser for an invite link.
           </p>
         )}
+        <div className="px-1">
+          <LeaveGroup groupId={group.id} onlyMember={group.memberCount === 1} />
+        </div>
       </aside>
     </div>
   );

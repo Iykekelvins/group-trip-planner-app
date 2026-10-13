@@ -14,6 +14,8 @@ const variants = {
   /** Sunset orange: happy moments (e.g. "Trip funded!") and the landing page's closing call to action. Use sparingly. */
   accent: "bg-accent text-on-accent hover:bg-accent-hover",
   outline: "border-2 border-text text-text hover:bg-text hover:text-ground",
+  /** Confirming something that can't be undone: "Yes, remove". */
+  danger: "bg-danger text-on-danger hover:opacity-90 focus-visible:outline-danger",
   /** Low-emphasis actions: "Use a different email", "Log out". */
   quiet: "text-muted underline-offset-4 hover:text-text hover:underline",
 } as const;
