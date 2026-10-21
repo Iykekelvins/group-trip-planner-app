@@ -38,3 +38,5 @@ export type DeadlinesState = {
   message?: string;
   issues?: Record<string, string[]>; // "milestones" for the whole list, "milestones.<i>.<field>" per row
 };
+
+export type PayState = { values?: { amount: string }; message?: string; issues?: Record<string, string[]> };

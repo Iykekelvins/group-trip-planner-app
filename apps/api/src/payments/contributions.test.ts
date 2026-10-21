@@ -58,7 +58,7 @@ describe("starting a contribution", () => {
     for (const amount of [10_000_001, 9_999]) {
       const res = await pay(bola!, base, { amount });
       expect(res.status).toBe(400);
-      expect((res.body as unknown as ApiError).issues).toEqual({ amount: ["Pay between ₦100.00 and ₦100000.00"] });
+      expect((res.body as unknown as ApiError).issues).toEqual({ amount: ["Pay between ₦100 and ₦100,000"] });
     }
   });
 

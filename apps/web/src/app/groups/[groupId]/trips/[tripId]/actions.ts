@@ -1,6 +1,7 @@
 "use server";
 
 import {
+  type Contribution,
   confirmTripSchema,
   createBudgetItemSchema,
   createTripOptionSchema,
@@ -12,6 +13,7 @@ import {
   updateSplitSchema,
 } from "@trip/shared";
 import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
 import { apiAsUser } from "@/lib/auth";
 import { nairaInputToKobo } from "@/lib/naira-input";
 import { percentInputToBps } from "@/lib/percent-input";
@@ -23,6 +25,7 @@ import type {
   DeadlineRow,
   DeadlinesState,
   GoingState,
+  PayState,
   SplitState,
 } from "./states";
 
@@ -201,4 +204,32 @@ export async function startFunding(groupId: string, tripId: string): Promise<Act
   refresh();
   if (!res.ok) return { message: res.error.message ?? "Funding didn't start. Try again." };
   return {};
+}
+
+// Starts a payment and sends the browser to the provider's checkout. Blank amount: the API picks
+// the next instalment. `attemptKey` comes from the page render: the same tap retried (say the
+// provider was unreachable) reuses the key, so the API resumes the same payment rather than making
+// a second one. It's per amount, because one key must always mean one request.
+export async function startPayment(groupId: string, tripId: string, attemptKey: string, _prev: PayState, form: FormData): Promise<PayState> {
+  const values = { amount: String(form.get("amount") ?? "") };
+  const typed = nairaInputToKobo(values.amount);
+  if ("error" in typed) return { values, issues: { amount: [typed.error] } };
+  const amount = typed.kobo ?? undefined;
+
+  const res = await apiAsUser<Contribution>(`${tripPath(groupId, tripId)}/contributions`, {
+    method: "POST",
+    body: amount === undefined ? {} : { amount },
+    headers: { "Idempotency-Key": `${attemptKey}-${amount ?? "next"}` },
+  });
+  if (!res.ok) {
+    if (res.status === 409) refresh(); // e.g. already paid in full, or funding ended: show the page as it is now
+    if (res.error.issues?.amount) return { values, issues: { amount: res.error.issues.amount } };
+    return { values, message: res.error.message ?? "The payment didn't start. Try again." };
+  }
+
+  const { checkoutUrl, paymentId } = res.data;
+  // A retry of a payment that already finished has nowhere to pay: show where it stands instead.
+  if (!checkoutUrl || res.data.status !== "pending") redirect(`${tripPath(groupId, tripId)}/payments/${paymentId}`);
+  if (!/^https?:\/\//.test(checkoutUrl)) return { values, message: "The payment provider sent an address we can't open." };
+  redirect(checkoutUrl);
 }

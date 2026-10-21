@@ -134,7 +134,14 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
         </div>
       </header>
 
-      {progressRes?.ok && <Progress progress={progressRes.data} myId={me.id} />}
+      {progressRes?.ok && (
+        <Progress
+          progress={progressRes.data}
+          myId={me.id}
+          // A fresh key each time the page renders: one "Pay" attempt (see startPayment).
+          pay={trip.status === "funding" ? { groupId: trip.groupId, tripId: trip.id, attemptKey: crypto.randomUUID() } : null}
+        />
+      )}
 
       {deciding && (
         <section aria-labelledby="decide-heading" className="flex flex-col gap-5">

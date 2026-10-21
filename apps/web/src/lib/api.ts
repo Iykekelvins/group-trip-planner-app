@@ -4,11 +4,17 @@ import { webEnv } from "./env";
 
 export type ApiResult<T> = { ok: true; status: number; data: T } | { ok: false; status: number; error: ApiError };
 
-type Options = { method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE"; body?: unknown; token?: string };
+type Options = {
+  method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+  body?: unknown;
+  token?: string;
+  // Extra request headers, e.g. Idempotency-Key when starting a payment.
+  headers?: Record<string, string>;
+};
 
 // The one place the web server calls the API. Errors come back as values, not exceptions, so
 // forms can show the API's message (and per-field issues) next to the right input.
-export async function api<T>(path: string, { method = "GET", body, token }: Options = {}): Promise<ApiResult<T>> {
+export async function api<T>(path: string, { method = "GET", body, token, headers }: Options = {}): Promise<ApiResult<T>> {
   let res: Response;
   try {
     res = await fetch(`${webEnv().API_URL}${path}`, {
@@ -16,6 +22,7 @@ export async function api<T>(path: string, { method = "GET", body, token }: Opti
       headers: {
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });

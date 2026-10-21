@@ -10,7 +10,6 @@ import {
 import {
   type ApiError,
   type Contribution,
-  koboToDecimal,
   MIN_CONTRIBUTION,
   memberProgress,
   scheduleFor,
@@ -35,6 +34,10 @@ const toContribution = (p: PaymentRow): Contribution => ({
   amountPaid: p.amountPaid,
   checkoutUrl: p.checkoutUrl,
 });
+
+// For messages people read: "₦83,333.34", or "₦100" when there are no kobo.
+const nairaFormat = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const naira = (kobo: number) => nairaFormat.format(kobo / 100);
 
 const conflict = (error: string, message: string) => new ConflictException({ error, message } satisfies ApiError);
 
@@ -72,7 +75,7 @@ export class ContributionsService {
       throw new BadRequestException({
         error: "validation",
         message: "Some fields are invalid",
-        issues: { amount: [`Pay between ₦${koboToDecimal(minimum)} and ₦${koboToDecimal(progress.remaining)}`] },
+        issues: { amount: [`Pay between ${naira(minimum)} and ${naira(progress.remaining)}`] },
       } satisfies ApiError);
     }
 

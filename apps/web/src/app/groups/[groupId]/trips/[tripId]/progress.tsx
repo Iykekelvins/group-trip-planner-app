@@ -1,6 +1,7 @@
-import type { FundingProgress, MemberProgress } from "@trip/shared";
+import { type FundingProgress, MIN_CONTRIBUTION, type MemberProgress } from "@trip/shared";
 import { Check } from "lucide-react";
 import { formatDay, formatNaira } from "@/lib/format";
+import { PayForm } from "./pay-form";
 
 const STATUS: Record<MemberProgress["status"], { label: string; className: string }> = {
   paid: { label: "Paid", className: "bg-success-soft text-on-success-soft" },
@@ -37,7 +38,16 @@ function Bar({ value, max, label }: { value: number; max: number; label: string 
 
 // Where the money stands once funding has started, all worked out by the API from the ledger:
 // what you owe and when, each deadline, everyone in the group, and the pot itself.
-export function Progress({ progress, myId }: { progress: FundingProgress; myId: string }) {
+// While funding is open, you can pay from here (`pay` is null otherwise, or if you're not going).
+export function Progress({
+  progress,
+  myId,
+  pay,
+}: {
+  progress: FundingProgress;
+  myId: string;
+  pay: { groupId: string; tripId: string; attemptKey: string } | null;
+}) {
   const me = progress.members.find((m) => m.userId === myId);
   const next = me?.nextDue ? progress.milestones.find((m) => m.milestoneId === me.nextDue!.milestoneId) : undefined;
   const { pot } = progress;
@@ -87,6 +97,14 @@ export function Progress({ progress, myId }: { progress: FundingProgress; myId: 
               <p className="flex items-center gap-2 font-semibold text-success">
                 <Check size={18} aria-hidden="true" /> You&apos;ve paid your full share.
               </p>
+            )}
+            {pay && me.remaining > 0 && (
+              <PayForm
+                {...pay}
+                next={formatNaira(me.nextDue?.amount ?? me.remaining)}
+                min={formatNaira(Math.min(MIN_CONTRIBUTION, me.remaining))}
+                max={formatNaira(me.remaining)}
+              />
             )}
             {me.overpaid > 0 && (
               <p className="text-sm text-muted">
