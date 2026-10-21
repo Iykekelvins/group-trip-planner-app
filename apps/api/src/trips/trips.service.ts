@@ -97,16 +97,17 @@ export class TripsService {
     }
     await this.db.transaction(async (tx) => {
       if (to === "cancelled") {
-        // Refunds don't exist yet (Phase 12), so a trip still holding members' money can't be
-        // cancelled: the money would be left with no record of it going back. The trip lock is the
-        // one incoming payments take, so a payment can't land between this check and the cancel.
+        // A trip still holding members' money can't be cancelled: it has to be paid back (and the
+        // refunds recorded) first, or the money would be left with no record of it going back. The
+        // trip lock is the one incoming payments take, so a payment can't land between this check
+        // and the cancel.
         await tx.select({ id: trips.id }).from(trips).where(eq(trips.id, tripId)).for("no key update");
         const [{ held }] = (await tx
           .select({ held: sql<string>`coalesce(sum(${ledgerEntries.amount}), 0)` })
           .from(ledgerEntries)
           .where(eq(ledgerEntries.tripId, tripId))) as [{ held: string }];
         if (Number(held) !== 0) {
-          throw conflict("holds_money", `The trip still holds ${nairaText(Number(held))}. It can't be cancelled until that's paid back.`);
+          throw conflict("holds_money", `The trip still holds ${nairaText(Number(held))}. Refund everyone first, then cancel it.`);
         }
       }
 

@@ -5,6 +5,8 @@ import { BachsProvider } from "./bachs.provider.js";
 import { ContributionsController } from "./contributions.controller.js";
 import { ContributionsService } from "./contributions.service.js";
 import { PAYMENT_PROVIDER, type PaymentProvider, PaymentProviderError, WebhookError } from "./payment-provider.js";
+import { RefundsController } from "./refunds.controller.js";
+import { RefundsService } from "./refunds.service.js";
 import { SpendingController } from "./spending.controller.js";
 import { SpendingService } from "./spending.service.js";
 import { WebhooksController } from "./webhooks.controller.js";
@@ -22,11 +24,12 @@ const unconfigured: PaymentProvider = {
 
 @Module({
   imports: [TripsModule],
-  controllers: [ContributionsController, WebhooksController, SpendingController],
+  controllers: [ContributionsController, WebhooksController, SpendingController, RefundsController],
   providers: [
     ContributionsService,
     WebhooksService,
     SpendingService,
+    RefundsService,
     {
       provide: PAYMENT_PROVIDER,
       useFactory: (): PaymentProvider =>

@@ -5,6 +5,7 @@ import {
   confirmTripSchema,
   createBudgetItemSchema,
   createItineraryItemSchema,
+  recordRefundSchema,
   recordSpendSchema,
   createTripOptionSchema,
   issuesByField,
@@ -30,6 +31,7 @@ import type {
   GoingState,
   ItineraryState,
   PayState,
+  RefundState,
   SpendState,
   SplitState,
 } from "./states";
@@ -295,4 +297,25 @@ export async function removeItineraryItem(groupId: string, tripId: string, itemI
   if (!res.ok) return { message: res.error.message ?? "That wasn't removed. Try again." };
   refresh();
   return {};
+}
+
+// The group owner records money paid back to someone (sent by bank transfer, outside the app), so
+// the ledger matches. Permanent, like a spend; never more than they put in or the trip holds.
+export async function recordRefund(groupId: string, tripId: string, prev: RefundState, form: FormData): Promise<RefundState> {
+  const values = {
+    userId: String(form.get("userId") ?? ""),
+    amount: String(form.get("amount") ?? ""),
+    note: String(form.get("note") ?? ""),
+  };
+  const amount = nairaInputToKobo(values.amount);
+  if ("error" in amount) return { values, issues: { amount: [amount.error] } };
+  if (amount.kobo === null) return { values, issues: { amount: ["How much?"] } };
+
+  const parsed = recordRefundSchema.safeParse({ userId: values.userId, amount: amount.kobo, note: values.note.trim() || undefined });
+  if (!parsed.success) return { values, issues: issuesByField(parsed.error.issues) };
+
+  const res = await apiAsUser(`${tripPath(groupId, tripId)}/refunds`, { method: "POST", body: parsed.data });
+  if (!res.ok) return { values, ...refusal(res.error, "The refund wasn't recorded. Try again.", among("userId", "amount", "note")) };
+  refresh();
+  return { recorded: (prev.recorded ?? 0) + 1 };
 }

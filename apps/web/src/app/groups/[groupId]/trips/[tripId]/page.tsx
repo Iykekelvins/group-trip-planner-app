@@ -5,6 +5,7 @@ import {
   type FundingProgress,
   type GroupDetail,
   type ItineraryItem,
+  type Refund,
   type Spend,
   type TripDetail,
   type TripOption,
@@ -26,6 +27,7 @@ import { FundingReadiness } from "./funding-readiness";
 import { GoingForm } from "./going-form";
 import { Itinerary } from "./itinerary";
 import { Progress } from "./progress";
+import { Refunds } from "./refunds";
 import { Spending } from "./spending";
 import { TripStep } from "./trip-step";
 import { OpenVoting } from "./controls";
@@ -87,16 +89,18 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
   const funding = !deciding && trip.status !== "confirmed";
   // Spends are recorded while the trip holds money, by the group's organisers (the API's rule).
   const spendable = trip.status === "funding" || trip.status === "funded" || trip.status === "ongoing";
-  const [groupRes, planRes, progressRes, spendsRes, itineraryRes] = await Promise.all([
-    canConfirm || canChangeGoing || spendable ? apiAsUser<GroupDetail>(`/groups/${encodeURIComponent(trip.groupId)}`) : null,
+  const [groupRes, planRes, progressRes, spendsRes, itineraryRes, refundsRes] = await Promise.all([
+    canConfirm || canChangeGoing || funding ? apiAsUser<GroupDetail>(`/groups/${encodeURIComponent(trip.groupId)}`) : null,
     deciding ? null : apiAsUser<FundingPlan>(`${path}/funding`),
     funding ? apiAsUser<FundingProgress>(`${path}/funding/progress`) : null,
     funding ? apiAsUser<Spend[]>(`${path}/spending`) : null,
     // The plan needs the trip's dates, so it exists from confirmation on.
     deciding ? null : apiAsUser<ItineraryItem[]>(`${path}/itinerary`),
+    funding ? apiAsUser<Refund[]>(`${path}/refunds`) : null,
   ]);
   const members = groupRes?.ok ? groupRes.data.members : [];
-  const canRecordSpend = spendable && groupRes?.ok === true && groupRes.data.myRole === "admin";
+  const isGroupOrganiser = groupRes?.ok === true && groupRes.data.myRole === "admin";
+  const canRecordSpend = spendable && isGroupOrganiser;
   // The organiser's one-way moves from here (opening voting, confirming and starting funding have
   // their own forms above). Cancelling waits while the trip holds money: refunds come later.
   // The organiser and the people going edit the plan, until the trip's over (the API's rule).
@@ -276,6 +280,22 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
         </section>
       )}
 
+      {show("money") && refundsRes?.ok && progressRes?.ok && (
+        <Refunds
+          refunds={refundsRes.data}
+          record={
+            // Refunds can be recorded after the trip too (leftovers), while the trip holds money.
+            isGroupOrganiser && trip.status !== "cancelled" && progressRes.data.pot.held > 0
+              ? {
+                  groupId: trip.groupId,
+                  tripId: trip.id,
+                  people: progressRes.data.members.filter((m) => m.paid > 0).map((m) => ({ id: m.userId, name: m.name, paid: m.paid })),
+                }
+              : null
+          }
+        />
+      )}
+
       {show("people") && trip.participants.length > 0 && (
         <section aria-labelledby="going-heading" className="flex flex-col gap-3">
           <h2 id="going-heading" className="font-display text-3xl font-semibold tracking-tight [font-variation-settings:'SOFT'_100]">
@@ -349,7 +369,11 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
         <div className="border-t-2 border-dashed border-border pt-6">
           {held !== 0 ? (
             <p className="max-w-2xl text-sm text-muted">
-              The trip holds {formatNaira(held)}, so it can&apos;t be cancelled until that money can be paid back.
+              The trip holds {formatNaira(held)}. Refund everyone first (
+              <Link href={`/groups/${trip.groupId}/trips/${trip.id}?tab=money#refunds-heading`} className="underline underline-offset-4 hover:text-text">
+                Refunds, on the Money tab
+              </Link>
+              ), then it can be cancelled.
             </p>
           ) : (
             <TripStep

@@ -139,6 +139,7 @@ export class FundingService {
           received: sql<string>`coalesce(sum(${ledgerEntries.amount}) filter (where ${ledgerEntries.kind} = 'contribution'), 0)`,
           fees: sql<string>`coalesce(-sum(${ledgerEntries.amount}) filter (where ${ledgerEntries.kind} = 'processing_fee'), 0)`,
           spent: sql<string>`coalesce(-sum(${ledgerEntries.amount}) filter (where ${ledgerEntries.kind} = 'spend'), 0)`,
+          refunded: sql<string>`coalesce(-sum(${ledgerEntries.amount}) filter (where ${ledgerEntries.kind} = 'refund'), 0)`,
           held: sql<string>`coalesce(sum(${ledgerEntries.amount}), 0)`,
         })
         .from(ledgerEntries)
@@ -155,6 +156,7 @@ export class FundingService {
         received: Number(pot[0]!.received),
         fees: Number(pot[0]!.fees),
         spent: Number(pot[0]!.spent),
+        refunded: Number(pot[0]!.refunded),
         held: Number(pot[0]!.held),
       },
     };

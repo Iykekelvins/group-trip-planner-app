@@ -54,3 +54,10 @@ export type ItineraryState = {
   issues?: Record<string, string[]>;
   added?: number; // bumps on each success, to reset the form and announce it
 };
+
+export type RefundState = {
+  values?: { userId: string; amount: string; note: string };
+  message?: string;
+  issues?: Record<string, string[]>;
+  recorded?: number; // bumps on each success, to reset the form and announce it
+};

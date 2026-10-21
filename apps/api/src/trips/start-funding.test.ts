@@ -134,7 +134,7 @@ describe("once funding has started", () => {
     expect((await ada.post<TripDetail>(`${base}/status`, { to: "cancelled" })).body.status).toBe("cancelled");
   });
 
-  // Refunds come later (Phase 12): until then, cancelling would strand members' money.
+  // Cancelling would strand members' money: it has to be refunded first.
   it("can't be cancelled while it holds members' money", async () => {
     const { tripId, ada, base, funding } = await readyTrip();
     await ada.post(`${funding}/start`);
@@ -142,7 +142,7 @@ describe("once funding has started", () => {
 
     const res = await ada.post(`${base}/status`, { to: "cancelled" });
     expect(res.status).toBe(409);
-    expect(res.body).toMatchObject({ error: "holds_money", message: "The trip still holds ₦50,000. It can't be cancelled until that's paid back." });
+    expect(res.body).toMatchObject({ error: "holds_money", message: "The trip still holds ₦50,000. Refund everyone first, then cancel it." });
     expect((await ada.get<TripDetail>(base)).body.status).toBe("funding");
 
     // Once the pot is back to nothing (here: an adjustment), it can be.

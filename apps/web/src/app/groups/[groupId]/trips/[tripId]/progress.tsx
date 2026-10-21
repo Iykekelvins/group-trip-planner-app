@@ -178,6 +178,12 @@ export function Progress({
               <dt>Spent on the trip</dt>
               <dd className="tabular-nums">−{formatNaira(pot.spent)}</dd>
             </div>
+            {pot.refunded > 0 && (
+              <div className="flex justify-between gap-3 text-muted">
+                <dt>Refunded</dt>
+                <dd className="tabular-nums">−{formatNaira(pot.refunded)}</dd>
+              </div>
+            )}
             <div className="flex justify-between gap-3 border-t-2 border-dashed border-border pt-2 font-bold">
               <dt>Held</dt>
               <dd className="tabular-nums">{formatNaira(pot.held)}</dd>

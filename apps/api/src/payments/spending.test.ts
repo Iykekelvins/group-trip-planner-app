@@ -48,7 +48,7 @@ describe("recording spending", () => {
 
     expect((await bola.get<Spend[]>(spending)).body.map((s) => s.description)).toEqual(["Villa deposit, Airbnb"]);
     const { body: progress } = await bola.get<FundingProgress>(`${base}/funding/progress`);
-    expect(progress.pot).toEqual({ received: 15_000_000, fees: 0, spent: 12_000_000, held: 3_000_000 });
+    expect(progress.pot).toEqual({ received: 15_000_000, fees: 0, spent: 12_000_000, refunded: 0, held: 3_000_000 });
   });
 
   it("can't spend more than the trip holds", async () => {

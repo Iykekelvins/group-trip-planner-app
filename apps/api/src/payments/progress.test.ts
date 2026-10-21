@@ -41,7 +41,7 @@ describe("funding progress", () => {
       ["Balance", 20_000_000, 5_000_000, false],
     ]);
     // ₦50,000 received, ₦750 in fees, ₦49,250 actually in the pot.
-    expect(body.pot).toEqual({ received: 5_000_000, fees: 75_000, spent: 0, held: 4_925_000 });
+    expect(body.pot).toEqual({ received: 5_000_000, fees: 75_000, spent: 0, refunded: 0, held: 4_925_000 });
   });
 
   it("can be seen by any member, but not outsiders", async () => {
