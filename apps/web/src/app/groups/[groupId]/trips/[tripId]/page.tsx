@@ -12,6 +12,7 @@ import { Ballot, leadersOf } from "./ballot";
 import { Budget } from "./budget";
 import { ConfirmForm } from "./confirm-form";
 import { Deadlines } from "./deadlines";
+import { FundingReadiness } from "./funding-readiness";
 import { GoingForm } from "./going-form";
 import { OpenVoting } from "./controls";
 import { Split } from "./split";
@@ -232,6 +233,8 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
           myId={me.id}
         />
       )}
+
+      {planRes?.ok && canChangeGoing && <FundingReadiness groupId={trip.groupId} tripId={trip.id} plan={planRes.data} />}
     </>
   );
 }

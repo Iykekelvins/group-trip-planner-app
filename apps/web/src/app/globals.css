@@ -230,6 +230,11 @@ body {
   }
 }
 
+/* In-page links land headings below the app's sticky header, not under it. */
+h2[id] {
+  scroll-margin-top: 6rem;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth;

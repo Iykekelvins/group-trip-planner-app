@@ -193,3 +193,12 @@ export async function updateMilestones(groupId: string, tripId: string, _prev: D
   refresh();
   return {};
 }
+
+// Freezes everyone's share and moves the trip to funding. The API re-checks the whole plan in the
+// same transaction; if something changed and it's no longer ready, the page refreshes to show why.
+export async function startFunding(groupId: string, tripId: string): Promise<ActionResult> {
+  const res = await apiAsUser(`${tripPath(groupId, tripId)}/funding/start`, { method: "POST" });
+  refresh();
+  if (!res.ok) return { message: res.error.message ?? "Funding didn't start. Try again." };
+  return {};
+}
