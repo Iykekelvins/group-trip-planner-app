@@ -230,9 +230,9 @@ body {
   }
 }
 
-/* In-page links land headings below the app's sticky header, not under it. */
+/* In-page links land headings below the app's sticky header (and a trip's sticky tabs), not under them. */
 h2[id] {
-  scroll-margin-top: 6rem;
+  scroll-margin-top: 8.5rem;
 }
 
 @media (prefers-reduced-motion: no-preference) {

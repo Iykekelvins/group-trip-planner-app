@@ -30,17 +30,18 @@ import { Spending } from "./spending";
 import { TripStep } from "./trip-step";
 import { OpenVoting } from "./controls";
 import { Split } from "./split";
+import { resolveTab, type TripTab, TripTabs } from "./tabs";
 
 export const metadata: Metadata = { title: "Trip" };
 
 // One trip. While it's being decided (idea, voting): the ballots for where and when, and for the
-// organiser, the form that confirms it. Once it's confirmed: who's going (which the organiser
-// can still change until funding starts), who pays what, and by when. The budget throughout.
-export default function TripPage({ params }: PageProps<"/groups/[groupId]/trips/[tripId]">) {
+// organiser, the form that confirms it. Once it's confirmed, three tabs: the day-by-day plan; the
+// money (budget, who pays what and by when, then funding and spending); and who's going.
+export default function TripPage({ params, searchParams }: PageProps<"/groups/[groupId]/trips/[tripId]">) {
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6 md:py-12">
       <Suspense fallback={<div className="h-72 animate-pulse rounded-3xl bg-neutral-soft motion-reduce:animate-none" />}>
-        <Trip params={params} />
+        <Trip params={params} searchParams={searchParams} />
       </Suspense>
     </div>
   );
@@ -51,8 +52,9 @@ function clearLeader(options: TripOption[]) {
   return leaders.length === 1 ? leaders[0] : undefined;
 }
 
-async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]">, "params">) {
+async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips/[tripId]">) {
   const { groupId, tripId } = await params;
+  const { tab: requestedTab } = await searchParams;
   const path = `/groups/${encodeURIComponent(groupId)}/trips/${encodeURIComponent(tripId)}`;
   const [res, optionsRes, budgetRes, me] = await Promise.all([
     apiAsUser<TripDetail>(path),
@@ -107,6 +109,12 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
   // decide (the idea's rough destination, if it had one, stands in for the place).
   const place = clearLeader(options.filter((o) => o.kind === "destination"));
   const dates = clearLeader(options.filter((o) => o.kind === "dates"));
+  // Once confirmed (it has dates), the page splits into tabs: plan, money, people. While it's being
+  // decided, or if it was cancelled before that, it's short enough to stay one page.
+  const tabbed = !deciding && trip.startsOn !== null;
+  const tab = resolveTab(requestedTab, trip.status);
+  const show = (section: TripTab) => !tabbed || tab === section;
+
   const prefill = {
     destination: place?.label ?? trip.destination ?? "",
     startsOn: dates?.startsOn ?? "",
@@ -193,7 +201,9 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
         </section>
       )}
 
-      {progressRes?.ok && (
+      {tabbed && <TripTabs href={`/groups/${trip.groupId}/trips/${trip.id}`} current={tab} />}
+
+      {show("money") && progressRes?.ok && (
         <Progress
           progress={progressRes.data}
           myId={me.id}
@@ -202,7 +212,7 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
         />
       )}
 
-      {spendsRes?.ok && (
+      {show("money") && spendsRes?.ok && (
         <Spending
           spends={spendsRes.data}
           record={
@@ -266,7 +276,7 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
         </section>
       )}
 
-      {trip.participants.length > 0 && (
+      {show("people") && trip.participants.length > 0 && (
         <section aria-labelledby="going-heading" className="flex flex-col gap-3">
           <h2 id="going-heading" className="font-display text-3xl font-semibold tracking-tight [font-variation-settings:'SOFT'_100]">
             Who&apos;s going
@@ -292,7 +302,7 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
         </section>
       )}
 
-      {itineraryRes?.ok && trip.startsOn && trip.endsOn && (
+      {show("plan") && itineraryRes?.ok && trip.startsOn && trip.endsOn && (
         <Itinerary
           groupId={trip.groupId}
           tripId={trip.id}
@@ -303,11 +313,11 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
         />
       )}
 
-      {budgetRes.ok && (
+      {show("money") && budgetRes.ok && (
         <Budget groupId={trip.groupId} tripId={trip.id} status={trip.status} isOrganiser={trip.isOrganiser} budget={budgetRes.data} />
       )}
 
-      {planRes?.ok && (
+      {show("money") && planRes?.ok && (
         <Split
           // A fresh form when the plan changes (a save, a budget edit), so it starts from the new amounts.
           key={`${planRes.data.splitType}|${planRes.data.total}|${[...planRes.data.shares, ...planRes.data.customShares].map((s) => s.amount).join(",")}`}
@@ -320,7 +330,7 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
         />
       )}
 
-      {planRes?.ok && (
+      {show("money") && planRes?.ok && (
         <Deadlines
           // A fresh form once the saved deadlines change.
           key={planRes.data.milestones.map((m) => `${m.dueOn}:${m.cumulativeBps}:${m.label}`).join("|")}
@@ -333,7 +343,7 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
         />
       )}
 
-      {planRes?.ok && canChangeGoing && <FundingReadiness groupId={trip.groupId} tripId={trip.id} plan={planRes.data} />}
+      {show("money") && planRes?.ok && canChangeGoing && <FundingReadiness groupId={trip.groupId} tripId={trip.id} plan={planRes.data} />}
 
       {moves.includes("cancelled") && (
         <div className="border-t-2 border-dashed border-border pt-6">

@@ -71,7 +71,7 @@ export function Itinerary({
         </ol>
 
         {canEdit && (
-          <div className="lg:sticky lg:top-24">
+          <div className="lg:sticky lg:top-36">
             <AddItineraryForm
               groupId={groupId}
               tripId={tripId}
