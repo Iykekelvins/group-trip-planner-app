@@ -22,7 +22,9 @@ export function AddBudgetItemForm({ groupId, tripId }: { groupId: string; tripId
           Kind of cost
         </label>
         {/* Same look as Field's input; text-base stops iOS Safari zooming in. */}
+        {/* Keyed on the value so it keeps the last kind after the form resets (see the plan's day picker). */}
         <select
+          key={v.category ?? "transport"}
           id="budget-category"
           name="category"
           defaultValue={v.category ?? "transport"}

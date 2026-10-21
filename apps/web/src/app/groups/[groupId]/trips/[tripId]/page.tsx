@@ -4,6 +4,7 @@ import {
   type FundingPlan,
   type FundingProgress,
   type GroupDetail,
+  type ItineraryItem,
   type Spend,
   type TripDetail,
   type TripOption,
@@ -23,6 +24,7 @@ import { ConfirmForm } from "./confirm-form";
 import { Deadlines } from "./deadlines";
 import { FundingReadiness } from "./funding-readiness";
 import { GoingForm } from "./going-form";
+import { Itinerary } from "./itinerary";
 import { Progress } from "./progress";
 import { Spending } from "./spending";
 import { TripStep } from "./trip-step";
@@ -83,16 +85,22 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
   const funding = !deciding && trip.status !== "confirmed";
   // Spends are recorded while the trip holds money, by the group's organisers (the API's rule).
   const spendable = trip.status === "funding" || trip.status === "funded" || trip.status === "ongoing";
-  const [groupRes, planRes, progressRes, spendsRes] = await Promise.all([
+  const [groupRes, planRes, progressRes, spendsRes, itineraryRes] = await Promise.all([
     canConfirm || canChangeGoing || spendable ? apiAsUser<GroupDetail>(`/groups/${encodeURIComponent(trip.groupId)}`) : null,
     deciding ? null : apiAsUser<FundingPlan>(`${path}/funding`),
     funding ? apiAsUser<FundingProgress>(`${path}/funding/progress`) : null,
     funding ? apiAsUser<Spend[]>(`${path}/spending`) : null,
+    // The plan needs the trip's dates, so it exists from confirmation on.
+    deciding ? null : apiAsUser<ItineraryItem[]>(`${path}/itinerary`),
   ]);
   const members = groupRes?.ok ? groupRes.data.members : [];
   const canRecordSpend = spendable && groupRes?.ok === true && groupRes.data.myRole === "admin";
   // The organiser's one-way moves from here (opening voting, confirming and starting funding have
   // their own forms above). Cancelling waits while the trip holds money: refunds come later.
+  // The organiser and the people going edit the plan, until the trip's over (the API's rule).
+  const canEditPlan =
+    ["confirmed", "funding", "funded", "ongoing"].includes(trip.status) &&
+    (trip.isOrganiser || trip.participants.some((p) => p.id === me.id));
   const moves = trip.isOrganiser ? availableTransitions(trip.status, "organiser") : [];
   const held = progressRes?.ok ? progressRes.data.pot.held : 0;
   // Pre-fill with a clear leader on each ballot. A tie or no votes: left for the organiser to
@@ -282,6 +290,17 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
             />
           )}
         </section>
+      )}
+
+      {itineraryRes?.ok && trip.startsOn && trip.endsOn && (
+        <Itinerary
+          groupId={trip.groupId}
+          tripId={trip.id}
+          startsOn={trip.startsOn}
+          endsOn={trip.endsOn}
+          items={itineraryRes.data}
+          canEdit={canEditPlan}
+        />
       )}
 
       {budgetRes.ok && (

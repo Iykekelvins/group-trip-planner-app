@@ -34,3 +34,20 @@ export function formatDay(day: string): string {
 export function formatPercent(bps: number): string {
   return `${bps / 100}%`;
 }
+
+const weekdayDay = new Intl.DateTimeFormat("en-NG", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+
+/** Fri 18 Dec, for a calendar day ("2026-12-18"). Built from parts: en-NG adds a comma after the weekday. */
+export function formatWeekday(day: string): string {
+  const parts = Object.fromEntries(weekdayDay.formatToParts(new Date(`${day}T00:00:00Z`)).map((p) => [p.type, p.value]));
+  return `${parts.weekday} ${parts.day} ${parts.month}`;
+}
+
+/** Every calendar day from start to end, inclusive: "2026-12-18", "2026-12-19", ... */
+export function daysBetween(startsOn: string, endsOn: string): string[] {
+  const days: string[] = [];
+  for (let d = new Date(`${startsOn}T00:00:00Z`); d <= new Date(`${endsOn}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1)) {
+    days.push(d.toISOString().slice(0, 10));
+  }
+  return days;
+}

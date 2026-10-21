@@ -5,6 +5,7 @@ import {
   type Contribution,
   confirmTripSchema,
   createBudgetItemSchema,
+  createItineraryItemSchema,
   recordSpendSchema,
   createTripOptionSchema,
   issuesByField,
@@ -27,6 +28,7 @@ import type {
   DeadlineRow,
   DeadlinesState,
   GoingState,
+  ItineraryState,
   PayState,
   SpendState,
   SplitState,
@@ -274,4 +276,33 @@ export async function recordSpend(groupId: string, tripId: string, prev: SpendSt
   if (!res.ok) return { values, ...refusal(res.error, "The spend wasn't recorded. Try again.", among("description", "amount", "milestoneId")) };
   refresh();
   return { recorded: (prev.recorded ?? 0) + 1 };
+}
+
+// A line in the day-by-day plan. Blank optional fields are left out (an item without a time is
+// "all day"). The API checks the day is during the trip and that this person may edit.
+export async function addItineraryItem(groupId: string, tripId: string, prev: ItineraryState, form: FormData): Promise<ItineraryState> {
+  const values = Object.fromEntries(["day", "time", "title", "location", "notes"].map((k) => [k, String(form.get(k) ?? "")])) as NonNullable<
+    ItineraryState["values"]
+  >;
+  const parsed = createItineraryItemSchema.safeParse({
+    day: values.day,
+    time: values.time || undefined,
+    title: values.title,
+    location: values.location.trim() || undefined,
+    // Browsers send a textarea's line breaks as \r\n; store plain \n.
+    notes: values.notes.replace(/\r\n/g, "\n").trim() || undefined,
+  });
+  if (!parsed.success) return { values, issues: issuesByField(parsed.error.issues) };
+
+  const res = await apiAsUser(`${tripPath(groupId, tripId)}/itinerary`, { method: "POST", body: parsed.data });
+  if (!res.ok) return { values, ...refusal(res.error, "That wasn't added. Try again.", among("day", "time", "title", "location", "notes")) };
+  refresh();
+  return { added: (prev.added ?? 0) + 1, values: { ...values, time: "", title: "", location: "", notes: "" } }; // keep the day
+}
+
+export async function removeItineraryItem(groupId: string, tripId: string, itemId: string): Promise<ActionResult> {
+  const res = await apiAsUser(`${tripPath(groupId, tripId)}/itinerary/${encodeURIComponent(itemId)}`, { method: "DELETE" });
+  if (!res.ok) return { message: res.error.message ?? "That wasn't removed. Try again." };
+  refresh();
+  return {};
 }
