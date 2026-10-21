@@ -3,7 +3,7 @@ import { type ApiError, type BudgetItem, type FundingPlan, type TripDetail, toda
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../db/client.js";
-import { fundingMilestones, tripBudgetItems, tripShares } from "../db/schema.js";
+import { fundingMilestones, ledgerEntries, tripBudgetItems, tripShares } from "../db/schema.js";
 import { createGroup } from "../test/groups.js";
 import { startTestApp } from "../test/start-test-app.js";
 import { GROUP_TIME_ZONE } from "./funding.service.js";
@@ -131,6 +131,22 @@ describe("once funding has started", () => {
   it("can still be cancelled by the organiser", async () => {
     const { ada, base, funding } = await readyTrip();
     await ada.post(`${funding}/start`);
+    expect((await ada.post<TripDetail>(`${base}/status`, { to: "cancelled" })).body.status).toBe("cancelled");
+  });
+
+  // Refunds come later (Phase 12): until then, cancelling would strand members' money.
+  it("can't be cancelled while it holds members' money", async () => {
+    const { tripId, ada, base, funding } = await readyTrip();
+    await ada.post(`${funding}/start`);
+    await db.insert(ledgerEntries).values({ tripId, userId: ada.user.id, kind: "contribution", amount: 5_000_000 });
+
+    const res = await ada.post(`${base}/status`, { to: "cancelled" });
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({ error: "holds_money", message: "The trip still holds ₦50,000. It can't be cancelled until that's paid back." });
+    expect((await ada.get<TripDetail>(base)).body.status).toBe("funding");
+
+    // Once the pot is back to nothing (here: an adjustment), it can be.
+    await db.insert(ledgerEntries).values({ tripId, kind: "adjustment", amount: -5_000_000 });
     expect((await ada.post<TripDetail>(`${base}/status`, { to: "cancelled" })).body.status).toBe("cancelled");
   });
 });

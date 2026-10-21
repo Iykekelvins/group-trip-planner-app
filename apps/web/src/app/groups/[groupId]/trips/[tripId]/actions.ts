@@ -81,8 +81,8 @@ export async function vote(groupId: string, tripId: string, optionId: string, in
   return {};
 }
 
-// Moves the trip along its lifecycle (here: opening voting). The shared state machine, enforced
-// by the API, decides whether this person may.
+// Moves the trip along its lifecycle (opening voting, started, finished, cancelled). The shared
+// state machine, enforced by the API, decides whether this person may.
 export async function moveTrip(groupId: string, tripId: string, to: TripStatus): Promise<ActionResult> {
   const res = await apiAsUser(`${tripPath(groupId, tripId)}/status`, { method: "POST", body: { to } });
   if (!res.ok) return { message: res.error.message ?? "That didn't work. Try again." };

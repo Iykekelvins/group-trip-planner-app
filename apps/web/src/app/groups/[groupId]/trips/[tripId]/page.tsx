@@ -1,4 +1,13 @@
-import type { Budget as BudgetData, FundingPlan, FundingProgress, GroupDetail, Spend, TripDetail, TripOption } from "@trip/shared";
+import {
+  availableTransitions,
+  type Budget as BudgetData,
+  type FundingPlan,
+  type FundingProgress,
+  type GroupDetail,
+  type Spend,
+  type TripDetail,
+  type TripOption,
+} from "@trip/shared";
 import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -16,6 +25,7 @@ import { FundingReadiness } from "./funding-readiness";
 import { GoingForm } from "./going-form";
 import { Progress } from "./progress";
 import { Spending } from "./spending";
+import { TripStep } from "./trip-step";
 import { OpenVoting } from "./controls";
 import { Split } from "./split";
 
@@ -81,6 +91,10 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
   ]);
   const members = groupRes?.ok ? groupRes.data.members : [];
   const canRecordSpend = spendable && groupRes?.ok === true && groupRes.data.myRole === "admin";
+  // The organiser's one-way moves from here (opening voting, confirming and starting funding have
+  // their own forms above). Cancelling waits while the trip holds money: refunds come later.
+  const moves = trip.isOrganiser ? availableTransitions(trip.status, "organiser") : [];
+  const held = progressRes?.ok ? progressRes.data.pot.held : 0;
   // Pre-fill with a clear leader on each ballot. A tie or no votes: left for the organiser to
   // decide (the idea's rough destination, if it had one, stands in for the place).
   const place = clearLeader(options.filter((o) => o.kind === "destination"));
@@ -138,6 +152,38 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
           </p>
         </div>
       </header>
+
+      {(moves.includes("ongoing") || moves.includes("completed")) && (
+        <section aria-labelledby="stage-heading" className="flex flex-col gap-3 rounded-3xl border-2 border-primary bg-surface p-5 sm:p-6">
+          <h2 id="stage-heading" className="font-display text-2xl font-semibold tracking-tight [font-variation-settings:'SOFT'_100]">
+            {moves.includes("ongoing") ? "Ready when you are" : "Enjoying the trip?"}
+          </h2>
+          <p className="max-w-2xl text-muted">
+            {moves.includes("ongoing")
+              ? "When you set off, mark the trip as started so everyone knows it's happening."
+              : "When you're all back home, mark the trip as finished."}
+          </p>
+          {moves.includes("ongoing") ? (
+            <TripStep
+              groupId={trip.groupId}
+              tripId={trip.id}
+              to="ongoing"
+              label="Mark the trip as started"
+              question="Mark the trip as started? It can't be cancelled after this."
+              yes="Yes, we're off"
+            />
+          ) : (
+            <TripStep
+              groupId={trip.groupId}
+              tripId={trip.id}
+              to="completed"
+              label="Mark the trip as finished"
+              question="Mark the trip as finished? No more spending can be recorded after this."
+              yes="Yes, we're back"
+            />
+          )}
+        </section>
+      )}
 
       {progressRes?.ok && (
         <Progress
@@ -269,6 +315,27 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
       )}
 
       {planRes?.ok && canChangeGoing && <FundingReadiness groupId={trip.groupId} tripId={trip.id} plan={planRes.data} />}
+
+      {moves.includes("cancelled") && (
+        <div className="border-t-2 border-dashed border-border pt-6">
+          {held !== 0 ? (
+            <p className="max-w-2xl text-sm text-muted">
+              The trip holds {formatNaira(held)}, so it can&apos;t be cancelled until that money can be paid back.
+            </p>
+          ) : (
+            <TripStep
+              groupId={trip.groupId}
+              tripId={trip.id}
+              to="cancelled"
+              label="Cancel this trip"
+              question={`Cancel “${trip.title}”? Everyone in the group will see it as cancelled, and it can't be undone.`}
+              yes="Yes, cancel the trip"
+              danger
+              quiet
+            />
+          )}
+        </div>
+      )}
     </>
   );
 }
