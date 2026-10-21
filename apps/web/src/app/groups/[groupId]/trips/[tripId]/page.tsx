@@ -1,4 +1,4 @@
-import type { Budget as BudgetData, FundingPlan, FundingProgress, GroupDetail, TripDetail, TripOption } from "@trip/shared";
+import type { Budget as BudgetData, FundingPlan, FundingProgress, GroupDetail, Spend, TripDetail, TripOption } from "@trip/shared";
 import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -15,6 +15,7 @@ import { Deadlines } from "./deadlines";
 import { FundingReadiness } from "./funding-readiness";
 import { GoingForm } from "./going-form";
 import { Progress } from "./progress";
+import { Spending } from "./spending";
 import { OpenVoting } from "./controls";
 import { Split } from "./split";
 
@@ -70,12 +71,16 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
   // The funding plan needs firm dates and people, so it exists from confirmation on.
   // Progress exists once funding has started (a trip cancelled before then has none).
   const funding = !deciding && trip.status !== "confirmed";
-  const [groupRes, planRes, progressRes] = await Promise.all([
-    canConfirm || canChangeGoing ? apiAsUser<GroupDetail>(`/groups/${encodeURIComponent(trip.groupId)}`) : null,
+  // Spends are recorded while the trip holds money, by the group's organisers (the API's rule).
+  const spendable = trip.status === "funding" || trip.status === "funded" || trip.status === "ongoing";
+  const [groupRes, planRes, progressRes, spendsRes] = await Promise.all([
+    canConfirm || canChangeGoing || spendable ? apiAsUser<GroupDetail>(`/groups/${encodeURIComponent(trip.groupId)}`) : null,
     deciding ? null : apiAsUser<FundingPlan>(`${path}/funding`),
     funding ? apiAsUser<FundingProgress>(`${path}/funding/progress`) : null,
+    funding ? apiAsUser<Spend[]>(`${path}/spending`) : null,
   ]);
   const members = groupRes?.ok ? groupRes.data.members : [];
+  const canRecordSpend = spendable && groupRes?.ok === true && groupRes.data.myRole === "admin";
   // Pre-fill with a clear leader on each ballot. A tie or no votes: left for the organiser to
   // decide (the idea's rough destination, if it had one, stands in for the place).
   const place = clearLeader(options.filter((o) => o.kind === "destination"));
@@ -140,6 +145,22 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
           myId={me.id}
           // A fresh key each time the page renders: one "Pay" attempt (see startPayment).
           pay={trip.status === "funding" ? { groupId: trip.groupId, tripId: trip.id, attemptKey: crypto.randomUUID() } : null}
+        />
+      )}
+
+      {spendsRes?.ok && (
+        <Spending
+          spends={spendsRes.data}
+          record={
+            canRecordSpend && progressRes?.ok
+              ? {
+                  groupId: trip.groupId,
+                  tripId: trip.id,
+                  held: formatNaira(progressRes.data.pot.held),
+                  milestones: progressRes.data.milestones.map((m) => ({ id: m.milestoneId, label: m.label })),
+                }
+              : null
+          }
         />
       )}
 

@@ -55,7 +55,7 @@ describe("recording spending", () => {
     const { ada, spending } = await tripHolding150k();
     const res = await ada.post<ApiError>(spending, { amount: 15_000_001, description: "Too much" });
     expect(res.status).toBe(400);
-    expect(res.body.issues).toEqual({ amount: ["The trip holds ₦150000.00"] });
+    expect(res.body.issues).toEqual({ amount: ["The trip holds ₦150,000"] });
 
     // Exactly what it holds is fine.
     expect((await ada.post(spending, { amount: 15_000_000, description: "Everything" })).status).toBe(201);

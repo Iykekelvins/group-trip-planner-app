@@ -1,9 +1,11 @@
 "use server";
 
 import {
+  type ApiError,
   type Contribution,
   confirmTripSchema,
   createBudgetItemSchema,
+  recordSpendSchema,
   createTripOptionSchema,
   issuesByField,
   type TripOption,
@@ -26,12 +28,24 @@ import type {
   DeadlinesState,
   GoingState,
   PayState,
+  SpendState,
   SplitState,
 } from "./states";
 
 // The API decides who may do what (any member suggests and votes; the organiser opens voting)
 // and when (options only before confirmation, votes only while voting is open). These actions
 // pass its explanation back to show when it says no.
+// When the API refuses with per-field issues, the form shows them under its fields, so the API's
+// generic "Some fields are invalid" would only repeat them. Issues with no field on the form are
+// shown as the message instead (their own words, not the generic ones).
+function refusal(error: ApiError, fallback: string, shown: (field: string) => boolean) {
+  const issues = error.issues ?? {};
+  const unshown = Object.entries(issues).flatMap(([field, messages]) => (shown(field) ? [] : messages));
+  if (Object.keys(issues).length > 0 && unshown.length === 0) return { issues };
+  return { issues, message: unshown.length > 0 ? unshown.join(". ") : (error.message ?? fallback) };
+}
+const among = (...fields: string[]) => (field: string) => fields.includes(field);
+
 const tripPath = (groupId: string, tripId: string) =>
   `/groups/${encodeURIComponent(groupId)}/trips/${encodeURIComponent(tripId)}`;
 
@@ -52,7 +66,7 @@ export async function addOption(
   if (!parsed.success) return { values, issues: issuesByField(parsed.error.issues) };
 
   const res = await apiAsUser<TripOption>(`${tripPath(groupId, tripId)}/options`, { method: "POST", body: parsed.data });
-  if (!res.ok) return { values, message: res.error.message, issues: res.error.issues };
+  if (!res.ok) return { values, ...refusal(res.error, "That wasn't added. Try again.", among("label", "startsOn", "endsOn")) };
   refresh();
   return { added: (prev.added ?? 0) + 1 };
 }
@@ -89,7 +103,9 @@ export async function confirmTrip(groupId: string, tripId: string, _prev: Confir
   if (!parsed.success) return { values, issues: issuesByField(parsed.error.issues) };
 
   const res = await apiAsUser(`${tripPath(groupId, tripId)}/confirm`, { method: "POST", body: parsed.data });
-  if (!res.ok) return { values, message: res.error.message ?? "The trip wasn't confirmed. Try again.", issues: res.error.issues };
+  if (!res.ok) {
+    return { values, ...refusal(res.error, "The trip wasn't confirmed. Try again.", among("destination", "startsOn", "endsOn", "participantIds")) };
+  }
   refresh();
   return {};
 }
@@ -102,7 +118,7 @@ export async function updateGoing(groupId: string, tripId: string, _prev: GoingS
   if (!parsed.success) return { values, issues: issuesByField(parsed.error.issues) };
 
   const res = await apiAsUser(`${tripPath(groupId, tripId)}/participants`, { method: "PUT", body: parsed.data });
-  if (!res.ok) return { values, message: res.error.message ?? "That didn't save. Try again.", issues: res.error.issues };
+  if (!res.ok) return { values, ...refusal(res.error, "That didn't save. Try again.", among("participantIds")) };
   refresh();
   return {};
 }
@@ -121,7 +137,7 @@ export async function addBudgetItem(groupId: string, tripId: string, prev: Budge
   if (!parsed.success) return { values, issues: issuesByField(parsed.error.issues) };
 
   const res = await apiAsUser(`${tripPath(groupId, tripId)}/budget`, { method: "POST", body: parsed.data });
-  if (!res.ok) return { values, message: res.error.message ?? "That line wasn't added. Try again.", issues: res.error.issues };
+  if (!res.ok) return { values, ...refusal(res.error, "That line wasn't added. Try again.", among("label", "amount")) };
   refresh();
   return { added: (prev.added ?? 0) + 1, values: { category: values.category } }; // keep the category for the next line
 }
@@ -160,7 +176,7 @@ export async function updateSplit(groupId: string, tripId: string, _prev: SplitS
   if (!parsed.success) return { values, message: "Those amounts don't work. Check them and try again." };
 
   const res = await apiAsUser(`${tripPath(groupId, tripId)}/funding/split`, { method: "PUT", body: parsed.data });
-  if (!res.ok) return { values, message: res.error.message ?? "The split wasn't saved. Try again.", issues: res.error.issues };
+  if (!res.ok) return { values, ...refusal(res.error, "The split wasn't saved. Try again.", (field) => field in amounts) };
   refresh();
   return {};
 }
@@ -192,7 +208,7 @@ export async function updateMilestones(groupId: string, tripId: string, _prev: D
   if (!parsed.success) return { rows, issues: issuesByField(parsed.error.issues) };
 
   const res = await apiAsUser(`${tripPath(groupId, tripId)}/funding/milestones`, { method: "PUT", body: parsed.data });
-  if (!res.ok) return { rows, message: res.error.message ?? "The deadlines weren't saved. Try again.", issues: res.error.issues };
+  if (!res.ok) return { rows, ...refusal(res.error, "The deadlines weren't saved. Try again.", (field) => field.startsWith("milestones")) };
   refresh();
   return {};
 }
@@ -232,4 +248,30 @@ export async function startPayment(groupId: string, tripId: string, attemptKey: 
   if (!checkoutUrl || res.data.status !== "pending") redirect(`${tripPath(groupId, tripId)}/payments/${paymentId}`);
   if (!/^https?:\/\//.test(checkoutUrl)) return { values, message: "The payment provider sent an address we can't open." };
   redirect(checkoutUrl);
+}
+
+// The group owner records what the pot paid for. A spend is permanent (a mistake is put right with
+// an adjustment, not an edit), and can't be more than the trip holds: the API checks that under the
+// same lock incoming payments take.
+export async function recordSpend(groupId: string, tripId: string, prev: SpendState, form: FormData): Promise<SpendState> {
+  const values = {
+    description: String(form.get("description") ?? ""),
+    amount: String(form.get("amount") ?? ""),
+    milestoneId: String(form.get("milestoneId") ?? ""),
+  };
+  const amount = nairaInputToKobo(values.amount);
+  if ("error" in amount) return { values, issues: { amount: [amount.error] } };
+  if (amount.kobo === null) return { values, issues: { amount: ["How much?"] } };
+
+  const parsed = recordSpendSchema.safeParse({
+    description: values.description,
+    amount: amount.kobo,
+    milestoneId: values.milestoneId || undefined,
+  });
+  if (!parsed.success) return { values, issues: issuesByField(parsed.error.issues) };
+
+  const res = await apiAsUser(`${tripPath(groupId, tripId)}/spending`, { method: "POST", body: parsed.data });
+  if (!res.ok) return { values, ...refusal(res.error, "The spend wasn't recorded. Try again.", among("description", "amount", "milestoneId")) };
+  refresh();
+  return { recorded: (prev.recorded ?? 0) + 1 };
 }

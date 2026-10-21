@@ -1,9 +1,10 @@
 import { BadRequestException, ConflictException, Inject, Injectable } from "@nestjs/common";
-import { type ApiError, koboToDecimal, type RecordSpend, type Spend, type TripStatus } from "@trip/shared";
+import { type ApiError, type RecordSpend, type Spend, type TripStatus } from "@trip/shared";
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { DB } from "../db/db.module.js";
 import { fundingMilestones, ledgerEntries, trips, users } from "../db/schema.js";
+import { nairaText } from "../money/naira-text.js";
 import { TripsService } from "../trips/trips.service.js";
 
 // While the trip holds money.
@@ -48,7 +49,7 @@ export class SpendingService {
         .from(ledgerEntries)
         .where(eq(ledgerEntries.tripId, tripId))) as [{ held: string }];
       if (input.amount > Number(held)) {
-        throw invalid({ amount: [`The trip holds ₦${koboToDecimal(Number(held))}`] });
+        throw invalid({ amount: [`The trip holds ${nairaText(Number(held))}`] });
       }
 
       const [entry] = await tx

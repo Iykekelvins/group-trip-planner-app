@@ -40,3 +40,10 @@ export type DeadlinesState = {
 };
 
 export type PayState = { values?: { amount: string }; message?: string; issues?: Record<string, string[]> };
+
+export type SpendState = {
+  values?: { description: string; amount: string; milestoneId: string };
+  message?: string;
+  issues?: Record<string, string[]>;
+  recorded?: number; // bumps on each success, to reset the form and announce it
+};
