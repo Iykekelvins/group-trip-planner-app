@@ -11,6 +11,7 @@ import { TRIP_STATUS } from "@/lib/trip-status";
 import { Ballot, leadersOf } from "./ballot";
 import { Budget } from "./budget";
 import { ConfirmForm } from "./confirm-form";
+import { Deadlines } from "./deadlines";
 import { GoingForm } from "./going-form";
 import { OpenVoting } from "./controls";
 import { Split } from "./split";
@@ -19,7 +20,7 @@ export const metadata: Metadata = { title: "Trip" };
 
 // One trip. While it's being decided (idea, voting): the ballots for where and when, and for the
 // organiser, the form that confirms it. Once it's confirmed: who's going (which the organiser
-// can still change until funding starts) and who pays what. The budget throughout.
+// can still change until funding starts), who pays what, and by when. The budget throughout.
 export default function TripPage({ params }: PageProps<"/groups/[groupId]/trips/[tripId]">) {
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6 md:py-12">
@@ -214,6 +215,19 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
           tripId={trip.id}
           plan={planRes.data}
           people={trip.participants}
+          canEdit={canChangeGoing}
+          myId={me.id}
+        />
+      )}
+
+      {planRes?.ok && (
+        <Deadlines
+          // A fresh form once the saved deadlines change.
+          key={planRes.data.milestones.map((m) => `${m.dueOn}:${m.cumulativeBps}:${m.label}`).join("|")}
+          groupId={trip.groupId}
+          tripId={trip.id}
+          plan={planRes.data}
+          tripStartsOn={trip.startsOn ?? ""}
           canEdit={canChangeGoing}
           myId={me.id}
         />

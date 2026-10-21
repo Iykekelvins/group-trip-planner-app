@@ -7,13 +7,24 @@ import {
   issuesByField,
   type TripOption,
   type TripStatus,
+  updateMilestonesSchema,
   updateParticipantsSchema,
   updateSplitSchema,
 } from "@trip/shared";
 import { refresh } from "next/cache";
 import { apiAsUser } from "@/lib/auth";
 import { nairaInputToKobo } from "@/lib/naira-input";
-import type { ActionResult, AddOptionState, BudgetItemState, ConfirmState, GoingState, SplitState } from "./states";
+import { percentInputToBps } from "@/lib/percent-input";
+import type {
+  ActionResult,
+  AddOptionState,
+  BudgetItemState,
+  ConfirmState,
+  DeadlineRow,
+  DeadlinesState,
+  GoingState,
+  SplitState,
+} from "./states";
 
 // The API decides who may do what (any member suggests and votes; the organiser opens voting)
 // and when (options only before confirmation, votes only while voting is open). These actions
@@ -147,6 +158,38 @@ export async function updateSplit(groupId: string, tripId: string, _prev: SplitS
 
   const res = await apiAsUser(`${tripPath(groupId, tripId)}/funding/split`, { method: "PUT", body: parsed.data });
   if (!res.ok) return { values, message: res.error.message ?? "The split wasn't saved. Try again.", issues: res.error.issues };
+  refresh();
+  return {};
+}
+
+// The whole list of deadlines at once (the API checks it as one piece). Rows arrive as repeated
+// fields, in order; blank rows are skipped, and the rest are sorted by date so they can be typed in
+// any order. Percentages are running totals, typed like "40" or "33.33".
+export async function updateMilestones(groupId: string, tripId: string, _prev: DeadlinesState, form: FormData): Promise<DeadlinesState> {
+  const dueOns = form.getAll("dueOn").map(String);
+  const percents = form.getAll("percent").map(String);
+  const rows: DeadlineRow[] = form
+    .getAll("label")
+    .map(String)
+    .map((label, i) => ({ label, dueOn: dueOns[i] ?? "", percent: percents[i] ?? "" }))
+    .filter((r) => r.label.trim() || r.dueOn || r.percent.trim())
+    .sort((a, b) => (a.dueOn || "9999").localeCompare(b.dueOn || "9999"));
+
+  const issues: Record<string, string[]> = {};
+  const milestones = rows.map((r, i) => {
+    const bps = percentInputToBps(r.percent);
+    if (bps === null || bps === 0 || bps > 10_000) issues[`milestones.${i}.cumulativeBps`] = ["A percentage from 1 to 100, like 40"];
+    if (!r.dueOn) issues[`milestones.${i}.dueOn`] = ["Pick a date"];
+    if (!r.label.trim()) issues[`milestones.${i}.label`] = ["What's it for?"];
+    return { label: r.label, dueOn: r.dueOn, cumulativeBps: bps ?? 0 };
+  });
+  if (Object.keys(issues).length > 0) return { rows, issues };
+
+  const parsed = updateMilestonesSchema.safeParse({ milestones });
+  if (!parsed.success) return { rows, issues: issuesByField(parsed.error.issues) };
+
+  const res = await apiAsUser(`${tripPath(groupId, tripId)}/funding/milestones`, { method: "PUT", body: parsed.data });
+  if (!res.ok) return { rows, message: res.error.message ?? "The deadlines weren't saved. Try again.", issues: res.error.issues };
   refresh();
   return {};
 }

@@ -30,3 +30,11 @@ export type SplitState = {
   message?: string;
   issues?: Record<string, string[]>;
 };
+
+export type DeadlineRow = { label: string; dueOn: string; percent: string };
+
+export type DeadlinesState = {
+  rows?: DeadlineRow[]; // as typed (sorted by date), kept on errors
+  message?: string;
+  issues?: Record<string, string[]>; // "milestones" for the whole list, "milestones.<i>.<field>" per row
+};

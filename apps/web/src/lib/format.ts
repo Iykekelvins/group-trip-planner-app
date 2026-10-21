@@ -24,3 +24,13 @@ const calendarDay = new Intl.DateTimeFormat("en-NG", { day: "numeric", month: "s
 export function formatDateRange(startsOn: string, endsOn: string): string {
   return calendarDay.formatRange(new Date(`${startsOn}T00:00:00Z`), new Date(`${endsOn}T00:00:00Z`));
 }
+
+/** 1 Nov 2026, for a calendar day ("2026-11-01"). */
+export function formatDay(day: string): string {
+  return calendarDay.format(new Date(`${day}T00:00:00Z`));
+}
+
+/** Basis points as a percentage: 4000 -> "40%", 3333 -> "33.33%". */
+export function formatPercent(bps: number): string {
+  return `${bps / 100}%`;
+}
