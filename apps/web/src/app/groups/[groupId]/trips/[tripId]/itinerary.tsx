@@ -49,16 +49,16 @@ export function Itinerary({
                   <ul className="flex flex-col divide-y-2 divide-dashed divide-border">
                     {planned.map((item) => (
                       <li key={item.id} className="flex flex-wrap items-start gap-x-4 gap-y-1 py-3 first:pt-1 last:pb-0">
-                        <span className="w-14 shrink-0 pt-0.5 font-mono text-sm tabular-nums">{item.time ?? "All day"}</span>
+                        <span className="w-16 shrink-0 pt-0.5 font-mono text-sm whitespace-nowrap tabular-nums">{item.time ?? "All day"}</span>
                         <div className="flex min-w-0 flex-1 flex-col gap-1">
-                          <span className="font-semibold break-words">{item.title}</span>
+                          <span className="font-semibold wrap-anywhere">{item.title}</span>
                           {item.location && (
                             <span className="flex items-center gap-1.5 text-sm text-muted">
                               <MapPin size={14} className="shrink-0" aria-hidden="true" />
-                              <span className="break-words">{item.location}</span>
+                              <span className="wrap-anywhere">{item.location}</span>
                             </span>
                           )}
-                          {item.notes && <p className="text-sm whitespace-pre-line break-words text-muted">{item.notes}</p>}
+                          {item.notes && <p className="text-sm whitespace-pre-line wrap-anywhere text-muted">{item.notes}</p>}
                         </div>
                         {canEdit && <RemoveItineraryItem groupId={groupId} tripId={tripId} itemId={item.id} title={item.title} />}
                       </li>

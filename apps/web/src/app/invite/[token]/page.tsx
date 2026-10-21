@@ -59,7 +59,7 @@ async function Invite({ params }: Pick<PageProps<"/invite/[token]">, "params">) 
           <p className="font-mono text-[0.7rem] tracking-widest text-muted uppercase">Invitation · Group trip</p>
           <div className="flex flex-col gap-2">
             <p className="text-muted">You&apos;re invited to join</p>
-            <h1 className="font-display text-5xl leading-none font-semibold tracking-tight break-words [font-variation-settings:'SOFT'_100,'WONK'_1]">
+            <h1 className="font-display text-5xl leading-none font-semibold tracking-tight wrap-anywhere [font-variation-settings:'SOFT'_100,'WONK'_1]">
               {invite.groupName}
             </h1>
           </div>

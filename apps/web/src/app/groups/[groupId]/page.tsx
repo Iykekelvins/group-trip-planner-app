@@ -56,13 +56,13 @@ async function Group({ params }: Pick<PageProps<"/groups/[groupId]">, "params">)
   const isOrganiser = group.myRole === "admin";
 
   return (
-    <div className="grid items-start gap-8 lg:grid-cols-[3fr_2fr]">
+    <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <div className="flex flex-col gap-8">
         <header className="flex flex-col gap-3">
           <p className="font-mono text-xs font-bold tracking-[0.2em] text-on-accent-soft uppercase">
             Group · {groupCode(group.id)}
           </p>
-          <h1 className="font-display text-5xl leading-none font-semibold tracking-tight break-words [font-variation-settings:'SOFT'_100,'WONK'_1]">
+          <h1 className="font-display text-5xl leading-none font-semibold tracking-tight wrap-anywhere [font-variation-settings:'SOFT'_100,'WONK'_1]">
             {group.name}
           </h1>
           <p className="text-muted">

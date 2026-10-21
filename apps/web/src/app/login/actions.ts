@@ -3,6 +3,7 @@
 import { issuesByField, type RequestCodeResponse, requestCodeSchema, verifyCodeSchema, type VerifyCodeResponse } from "@trip/shared";
 import { redirect } from "next/navigation";
 import { api } from "@/lib/api";
+import { among, refusal } from "@/lib/refusal";
 import { safeNext } from "@/lib/safe-next";
 import { saveSession } from "@/lib/session";
 import { initialLoginState, type LoginState } from "./login-state";
@@ -20,7 +21,7 @@ async function send(form: FormData): Promise<LoginState> {
   if (!parsed.success) return { ...initialLoginState, email, issues: issuesByField(parsed.error.issues) };
 
   const res = await api<RequestCodeResponse>("/auth/code", { method: "POST", body: parsed.data });
-  if (!res.ok) return { ...initialLoginState, email, message: res.error.message, issues: res.error.issues };
+  if (!res.ok) return { ...initialLoginState, email, ...refusal(res.error, "The code wasn't sent. Try again.", among("email")) };
   return { ...initialLoginState, email: parsed.data.email, sent: true, demoCode: res.data.demoCode };
 }
 
@@ -36,7 +37,7 @@ async function verify(prev: LoginState, form: FormData): Promise<LoginState> {
     if (res.error.issues?.name && !prev.needsName) {
       return { ...prev, code, needsName: true, message: undefined, issues: undefined };
     }
-    return { ...prev, code: prev.needsName ? code : undefined, message: res.error.message, issues: res.error.issues };
+    return { ...prev, code: prev.needsName ? code : undefined, ...refusal(res.error, "That didn't work. Try again.", among("code", "name")) };
   }
 
   await saveSession(res.data);

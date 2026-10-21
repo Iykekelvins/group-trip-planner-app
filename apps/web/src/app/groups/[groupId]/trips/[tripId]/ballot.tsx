@@ -48,7 +48,7 @@ export function Ballot({
               <li key={o.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
                 <div className="flex min-w-0 flex-col gap-1">
                   <span className="flex flex-wrap items-center gap-3">
-                    <span className="font-display text-2xl font-semibold tracking-tight break-words [font-variation-settings:'SOFT'_100]">
+                    <span className="font-display text-2xl font-semibold tracking-tight wrap-anywhere [font-variation-settings:'SOFT'_100]">
                       {label}
                     </span>
                     {leading && (

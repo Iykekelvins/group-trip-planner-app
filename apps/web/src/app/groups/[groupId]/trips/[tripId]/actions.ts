@@ -1,7 +1,6 @@
 "use server";
 
 import {
-  type ApiError,
   type Contribution,
   confirmTripSchema,
   createBudgetItemSchema,
@@ -20,6 +19,7 @@ import { redirect } from "next/navigation";
 import { apiAsUser } from "@/lib/auth";
 import { nairaInputToKobo } from "@/lib/naira-input";
 import { percentInputToBps } from "@/lib/percent-input";
+import { among, refusal } from "@/lib/refusal";
 import type {
   ActionResult,
   AddOptionState,
@@ -37,16 +37,6 @@ import type {
 // The API decides who may do what (any member suggests and votes; the organiser opens voting)
 // and when (options only before confirmation, votes only while voting is open). These actions
 // pass its explanation back to show when it says no.
-// When the API refuses with per-field issues, the form shows them under its fields, so the API's
-// generic "Some fields are invalid" would only repeat them. Issues with no field on the form are
-// shown as the message instead (their own words, not the generic ones).
-function refusal(error: ApiError, fallback: string, shown: (field: string) => boolean) {
-  const issues = error.issues ?? {};
-  const unshown = Object.entries(issues).flatMap(([field, messages]) => (shown(field) ? [] : messages));
-  if (Object.keys(issues).length > 0 && unshown.length === 0) return { issues };
-  return { issues, message: unshown.length > 0 ? unshown.join(". ") : (error.message ?? fallback) };
-}
-const among = (...fields: string[]) => (field: string) => fields.includes(field);
 
 const tripPath = (groupId: string, tripId: string) =>
   `/groups/${encodeURIComponent(groupId)}/trips/${encodeURIComponent(tripId)}`;

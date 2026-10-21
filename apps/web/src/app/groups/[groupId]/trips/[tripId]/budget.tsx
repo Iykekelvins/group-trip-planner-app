@@ -53,7 +53,7 @@ export function Budget({
                   <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="text-[0.7rem] tracking-widest text-muted uppercase">{BUDGET_CATEGORY_LABEL[item.category]}</span>
-                      <span className="font-sans font-semibold break-words">{item.label}</span>
+                      <span className="font-sans font-semibold wrap-anywhere">{item.label}</span>
                     </span>
                     <span className="tabular-nums">{formatNaira(item.amount)}</span>
                     {canEdit && <RemoveBudgetItem groupId={groupId} tripId={tripId} itemId={item.id} label={item.label} />}

@@ -36,7 +36,7 @@ async function GroupList() {
 
   const groups = res.data;
   return (
-    <div className="grid items-start gap-6 md:grid-cols-2">
+    <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
       {groups.length === 0 && (
         <div className="flex flex-col gap-3 md:col-span-2">
           <p className="text-lg text-muted">

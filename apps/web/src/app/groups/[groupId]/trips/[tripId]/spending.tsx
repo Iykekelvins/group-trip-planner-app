@@ -28,7 +28,7 @@ export function Spending({
             {spends.map((s) => (
               <li key={s.id} className="flex flex-col gap-1 py-3">
                 <div className="flex items-baseline justify-between gap-3">
-                  <span className="font-semibold break-words">{s.description}</span>
+                  <span className="font-semibold wrap-anywhere">{s.description}</span>
                   <span className="font-mono tabular-nums whitespace-nowrap">−{formatNaira(s.amount)}</span>
                 </div>
                 <p className="text-sm text-muted">

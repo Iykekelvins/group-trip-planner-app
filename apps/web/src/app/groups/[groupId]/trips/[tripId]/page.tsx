@@ -137,7 +137,7 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
             <div className="flex items-start justify-between gap-4">
               <div className="flex min-w-0 flex-col gap-2">
                 <p className="font-mono text-[0.7rem] tracking-widest text-muted uppercase">Trip</p>
-                <h1 className="font-display text-4xl leading-none font-semibold tracking-tight break-words [font-variation-settings:'SOFT'_100,'WONK'_1] sm:text-5xl">
+                <h1 className="font-display text-4xl leading-none font-semibold tracking-tight wrap-anywhere [font-variation-settings:'SOFT'_100,'WONK'_1] sm:text-5xl">
                   {trip.title}
                 </h1>
               </div>
@@ -149,7 +149,7 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
             <dl className="grid grid-cols-2 gap-4 border-t-2 border-dashed border-border pt-4 sm:grid-cols-3">
               <div>
                 <dt className="font-mono text-[0.7rem] tracking-widest text-muted uppercase">Where</dt>
-                <dd className="font-semibold">{trip.destination ?? "To be decided"}</dd>
+                <dd className="font-semibold wrap-anywhere">{trip.destination ?? "To be decided"}</dd>
               </div>
               <div>
                 <dt className="font-mono text-[0.7rem] tracking-widest text-muted uppercase">When</dt>
@@ -243,7 +243,7 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
 
           {trip.isOrganiser && trip.status === "idea" && <OpenVoting groupId={trip.groupId} tripId={trip.id} />}
 
-          <div className="grid items-start gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
             <Ballot
               groupId={trip.groupId}
               tripId={trip.id}

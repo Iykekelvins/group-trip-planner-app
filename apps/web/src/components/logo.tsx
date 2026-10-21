@@ -17,9 +17,10 @@ export function LogoMark({ className = "size-9" }: { className?: string }) {
 
 export function Logo() {
   return (
-    <span className="flex items-center gap-2">
+    <span className="flex shrink-0 items-center gap-2">
       <LogoMark />
-      <span className="font-display text-2xl font-semibold tracking-tight [font-variation-settings:'SOFT'_100]">
+      {/* One line, always: headers are a fixed height, and a narrow screen truncates the name beside it instead. */}
+      <span className="font-display text-2xl font-semibold tracking-tight whitespace-nowrap [font-variation-settings:'SOFT'_100]">
         Group <em className="font-medium">Trips</em>
       </span>
     </span>

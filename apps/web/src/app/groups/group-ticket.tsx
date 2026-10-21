@@ -18,7 +18,7 @@ export function GroupTicket({ group }: { group: GroupSummary }) {
       <div className="ticket-h grid grid-cols-1 grid-rows-[auto_4rem] rounded-3xl bg-surface [--tear:calc(100%-4rem)]">
         <div className="flex flex-col gap-3 p-5 sm:p-6">
           <p className="font-mono text-[0.7rem] tracking-widest text-muted uppercase">Group · {code}</p>
-          <h2 className="font-display text-3xl leading-tight font-semibold tracking-tight break-words underline-offset-4 [font-variation-settings:'SOFT'_100] group-hover:underline">
+          <h2 className="font-display text-3xl leading-tight font-semibold tracking-tight wrap-anywhere underline-offset-4 [font-variation-settings:'SOFT'_100] group-hover:underline">
             {group.name}
           </h2>
         </div>

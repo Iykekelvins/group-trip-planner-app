@@ -20,7 +20,7 @@ export function TripTicket({ groupId, trip, myId }: { groupId: string; trip: Tri
       <div className="ticket-h grid grid-cols-1 grid-rows-[auto_3.25rem] rounded-3xl bg-surface [--tear:calc(100%-3.25rem)]">
         <div className="flex flex-col gap-3 p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3">
-            <h3 className="font-display text-2xl leading-tight font-semibold tracking-tight break-words underline-offset-4 [font-variation-settings:'SOFT'_100] group-hover:underline">
+            <h3 className="font-display text-2xl leading-tight font-semibold tracking-tight wrap-anywhere underline-offset-4 [font-variation-settings:'SOFT'_100] group-hover:underline">
               {trip.title}
             </h3>
             <Stamp tone={status.tone} tilt={-4} className="mt-1 shrink-0">

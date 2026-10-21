@@ -5,6 +5,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { apiAsUser } from "@/lib/auth";
 import { nairaInputToKobo } from "@/lib/naira-input";
+import { among, refusal } from "@/lib/refusal";
 import type { CreateTripState, InviteState, MemberActionState } from "./states";
 
 // Every rule (organisers only, nobody leaves while money ties them to a trip, a group keeps at
@@ -69,7 +70,9 @@ export async function createTrip(groupId: string, _prev: CreateTripState, form: 
   if (!parsed.success) return { values, issues: issuesByField(parsed.error.issues) };
 
   const res = await apiAsUser<TripDetail>(`${groupPath(groupId)}/trips`, { method: "POST", body: parsed.data });
-  if (!res.ok) return { values, message: res.error.message, issues: res.error.issues };
+  if (!res.ok) {
+    return { values, ...refusal(res.error, "The trip wasn't added. Try again.", among("title", "destination", "roughDates", "estimatedCostPerPerson")) };
+  }
   refresh();
   return { created: res.data.title };
 }
