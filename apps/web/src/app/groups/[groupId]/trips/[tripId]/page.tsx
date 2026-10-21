@@ -1,4 +1,4 @@
-import type { Budget as BudgetData, FundingPlan, GroupDetail, TripDetail, TripOption } from "@trip/shared";
+import type { Budget as BudgetData, FundingPlan, FundingProgress, GroupDetail, TripDetail, TripOption } from "@trip/shared";
 import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -14,6 +14,7 @@ import { ConfirmForm } from "./confirm-form";
 import { Deadlines } from "./deadlines";
 import { FundingReadiness } from "./funding-readiness";
 import { GoingForm } from "./going-form";
+import { Progress } from "./progress";
 import { OpenVoting } from "./controls";
 import { Split } from "./split";
 
@@ -67,9 +68,12 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
   const canConfirm = trip.isOrganiser && deciding;
   const canChangeGoing = trip.isOrganiser && trip.status === "confirmed";
   // The funding plan needs firm dates and people, so it exists from confirmation on.
-  const [groupRes, planRes] = await Promise.all([
+  // Progress exists once funding has started (a trip cancelled before then has none).
+  const funding = !deciding && trip.status !== "confirmed";
+  const [groupRes, planRes, progressRes] = await Promise.all([
     canConfirm || canChangeGoing ? apiAsUser<GroupDetail>(`/groups/${encodeURIComponent(trip.groupId)}`) : null,
     deciding ? null : apiAsUser<FundingPlan>(`${path}/funding`),
+    funding ? apiAsUser<FundingProgress>(`${path}/funding/progress`) : null,
   ]);
   const members = groupRes?.ok ? groupRes.data.members : [];
   // Pre-fill with a clear leader on each ballot. A tie or no votes: left for the organiser to
@@ -129,6 +133,8 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
           </p>
         </div>
       </header>
+
+      {progressRes?.ok && <Progress progress={progressRes.data} myId={me.id} />}
 
       {deciding && (
         <section aria-labelledby="decide-heading" className="flex flex-col gap-5">
