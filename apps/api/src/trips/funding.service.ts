@@ -179,6 +179,7 @@ export class FundingService {
       splitType: trip!.splitType,
       milestones,
       shares: shares.map((s) => ({ ...s, schedule: scheduleFor(s.amount, milestones) })),
+      customShares: [],
       problems: [],
       locked: true,
     };

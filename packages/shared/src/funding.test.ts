@@ -206,6 +206,12 @@ describe("planFunding", () => {
     });
     expect(plan.problems).toEqual([{ code: "custom_split_mismatch", difference: -500 }]);
     expect(plan.shares).toEqual([]);
+    // ...but still hands back what was saved, so it can be shown and fixed.
+    expect(plan.customShares.map((s) => s.amount)).toEqual([10_000_000, 10_000_000, 4_999_500]);
+  });
+
+  it("returns no custom amounts for an equal split", () => {
+    expect(planFunding({ ...base, customShares: [{ userId: ada.userId, amount: 1 }] }).customShares).toEqual([]);
   });
 
   it("notices when the people going no longer match the custom split", () => {

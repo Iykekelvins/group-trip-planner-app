@@ -154,6 +154,9 @@ export type FundingPlan = {
   milestones: PlannedMilestone[];
   // Empty until the split can be worked out (budget, people and a valid split).
   shares: { userId: string; name: string; amount: Kobo; schedule: ScheduleEntry[] }[];
+  // A custom split's amounts exactly as saved, even when they don't add up (so `shares` is empty):
+  // the organiser needs to see them to fix them. Empty for an equal split, and once locked.
+  customShares: Share[];
   // Everything that must be fixed before funding can start. Empty = ready.
   problems: FundingProblem[];
   // True once funding has started: shares are frozen and the plan can't change.
@@ -215,7 +218,15 @@ export function planFunding(input: FundingPlanInput): FundingPlan {
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  return { total: input.total, splitType: input.splitType, milestones: [...input.milestones], shares, problems, locked: false };
+  return {
+    total: input.total,
+    splitType: input.splitType,
+    milestones: [...input.milestones],
+    shares,
+    customShares: input.splitType === "custom" ? [...input.customShares] : [],
+    problems,
+    locked: false,
+  };
 }
 
 // Today's date in a time zone, as "YYYY-MM-DD". Deadlines are calendar days where the group lives,

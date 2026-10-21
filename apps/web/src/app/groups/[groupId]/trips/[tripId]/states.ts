@@ -24,3 +24,9 @@ export type BudgetItemState = {
   issues?: Record<string, string[]>;
   added?: number; // bumps on each success, to announce it and reset the form
 };
+
+export type SplitState = {
+  values?: { type: string; amounts: Record<string, string> }; // amounts keyed by user id
+  message?: string;
+  issues?: Record<string, string[]>;
+};

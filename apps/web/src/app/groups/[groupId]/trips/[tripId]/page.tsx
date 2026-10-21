@@ -1,11 +1,11 @@
-import type { Budget as BudgetData, GroupDetail, TripDetail, TripOption } from "@trip/shared";
+import type { Budget as BudgetData, FundingPlan, GroupDetail, TripDetail, TripOption } from "@trip/shared";
 import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Stamp } from "@/components/stamp";
-import { apiAsUser } from "@/lib/auth";
+import { apiAsUser, currentUser } from "@/lib/auth";
 import { formatDateRange, formatNaira } from "@/lib/format";
 import { TRIP_STATUS } from "@/lib/trip-status";
 import { Ballot, leadersOf } from "./ballot";
@@ -13,12 +13,13 @@ import { Budget } from "./budget";
 import { ConfirmForm } from "./confirm-form";
 import { GoingForm } from "./going-form";
 import { OpenVoting } from "./controls";
+import { Split } from "./split";
 
 export const metadata: Metadata = { title: "Trip" };
 
 // One trip. While it's being decided (idea, voting): the ballots for where and when, and for the
 // organiser, the form that confirms it. Once it's confirmed: who's going (which the organiser
-// can still change until funding starts). The budget throughout. The funding plan comes later.
+// can still change until funding starts) and who pays what. The budget throughout.
 export default function TripPage({ params }: PageProps<"/groups/[groupId]/trips/[tripId]">) {
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6 md:py-12">
@@ -37,10 +38,11 @@ function clearLeader(options: TripOption[]) {
 async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]">, "params">) {
   const { groupId, tripId } = await params;
   const path = `/groups/${encodeURIComponent(groupId)}/trips/${encodeURIComponent(tripId)}`;
-  const [res, optionsRes, budgetRes] = await Promise.all([
+  const [res, optionsRes, budgetRes, me] = await Promise.all([
     apiAsUser<TripDetail>(path),
     apiAsUser<TripOption[]>(`${path}/options`),
     apiAsUser<BudgetData>(`${path}/budget`),
+    currentUser(),
   ]);
   if (!res.ok) {
     // Not a trip in a group this person belongs to (or a malformed id).
@@ -62,7 +64,11 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
   // only they need the group's member list.
   const canConfirm = trip.isOrganiser && deciding;
   const canChangeGoing = trip.isOrganiser && trip.status === "confirmed";
-  const groupRes = canConfirm || canChangeGoing ? await apiAsUser<GroupDetail>(`/groups/${encodeURIComponent(trip.groupId)}`) : null;
+  // The funding plan needs firm dates and people, so it exists from confirmation on.
+  const [groupRes, planRes] = await Promise.all([
+    canConfirm || canChangeGoing ? apiAsUser<GroupDetail>(`/groups/${encodeURIComponent(trip.groupId)}`) : null,
+    deciding ? null : apiAsUser<FundingPlan>(`${path}/funding`),
+  ]);
   const members = groupRes?.ok ? groupRes.data.members : [];
   // Pre-fill with a clear leader on each ballot. A tie or no votes: left for the organiser to
   // decide (the idea's rough destination, if it had one, stands in for the place).
@@ -198,6 +204,19 @@ async function Trip({ params }: Pick<PageProps<"/groups/[groupId]/trips/[tripId]
 
       {budgetRes.ok && (
         <Budget groupId={trip.groupId} tripId={trip.id} status={trip.status} isOrganiser={trip.isOrganiser} budget={budgetRes.data} />
+      )}
+
+      {planRes?.ok && (
+        <Split
+          // A fresh form when the plan changes (a save, a budget edit), so it starts from the new amounts.
+          key={`${planRes.data.splitType}|${planRes.data.total}|${[...planRes.data.shares, ...planRes.data.customShares].map((s) => s.amount).join(",")}`}
+          groupId={trip.groupId}
+          tripId={trip.id}
+          plan={planRes.data}
+          people={trip.participants}
+          canEdit={canChangeGoing}
+          myId={me.id}
+        />
       )}
     </>
   );

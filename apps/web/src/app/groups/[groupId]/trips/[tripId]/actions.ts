@@ -8,11 +8,12 @@ import {
   type TripOption,
   type TripStatus,
   updateParticipantsSchema,
+  updateSplitSchema,
 } from "@trip/shared";
 import { refresh } from "next/cache";
 import { apiAsUser } from "@/lib/auth";
 import { nairaInputToKobo } from "@/lib/naira-input";
-import type { ActionResult, AddOptionState, BudgetItemState, ConfirmState, GoingState } from "./states";
+import type { ActionResult, AddOptionState, BudgetItemState, ConfirmState, GoingState, SplitState } from "./states";
 
 // The API decides who may do what (any member suggests and votes; the organiser opens voting)
 // and when (options only before confirmation, votes only while voting is open). These actions
@@ -114,6 +115,38 @@ export async function addBudgetItem(groupId: string, tripId: string, prev: Budge
 export async function removeBudgetItem(groupId: string, tripId: string, itemId: string): Promise<ActionResult> {
   const res = await apiAsUser(`${tripPath(groupId, tripId)}/budget/${encodeURIComponent(itemId)}`, { method: "DELETE" });
   if (!res.ok) return { message: res.error.message ?? "That line wasn't removed. Try again." };
+  refresh();
+  return {};
+}
+
+// Equal, or a typed amount per person (fields named "share:<userId>", in naira). A custom split
+// that doesn't add up to the budget is still saved: the budget may change, and the plan shows the
+// gap until it's fixed.
+export async function updateSplit(groupId: string, tripId: string, _prev: SplitState, form: FormData): Promise<SplitState> {
+  const type = String(form.get("type") ?? "equal");
+  const amounts: Record<string, string> = {};
+  for (const [key, value] of form.entries()) {
+    if (key.startsWith("share:")) amounts[key.slice("share:".length)] = String(value);
+  }
+  const values = { type, amounts };
+
+  let body: unknown = { type: "equal" };
+  if (type === "custom") {
+    const shares = [];
+    const issues: Record<string, string[]> = {};
+    for (const [userId, text] of Object.entries(amounts)) {
+      const amount = nairaInputToKobo(text);
+      if ("error" in amount) issues[userId] = [amount.error];
+      else shares.push({ userId, amount: amount.kobo ?? 0 }); // blank: pays nothing
+    }
+    if (Object.keys(issues).length > 0) return { values, issues };
+    body = { type: "custom", shares };
+  }
+  const parsed = updateSplitSchema.safeParse(body);
+  if (!parsed.success) return { values, message: "Those amounts don't work. Check them and try again." };
+
+  const res = await apiAsUser(`${tripPath(groupId, tripId)}/funding/split`, { method: "PUT", body: parsed.data });
+  if (!res.ok) return { values, message: res.error.message ?? "The split wasn't saved. Try again.", issues: res.error.issues };
   refresh();
   return {};
 }

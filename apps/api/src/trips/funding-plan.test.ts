@@ -120,6 +120,10 @@ describe("custom split", () => {
     });
     expect(res.status).toBe(200);
     expect(res.body.problems).toContainEqual({ code: "custom_split_mismatch", difference: 1_000_000 });
+    // The amounts as saved come back, so the organiser can see and fix them.
+    const plan = await ada.get<FundingPlan>(funding);
+    expect(plan.body.customShares).toHaveLength(3);
+    expect(plan.body.customShares).toContainEqual({ userId: chidi.user.id, amount: 6_000_000 });
   });
 
   it("must name exactly the people going", async () => {
