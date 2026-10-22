@@ -1,0 +1,60 @@
+# Render Blueprint for the API (Dashboard > New > Blueprint, pick this repo).
+# The web app is on Vercel (apps/web/vercel.json); the database is on Neon.
+services:
+  - type: web
+    name: group-trips-api
+    runtime: node
+    plan: free
+    # Next to the Neon database (eu-central-1, Frankfurt): every request makes a few database round trips.
+    region: frankfurt
+    # Node comes from .node-version (24). Not Node 25: it dropped Corepack.
+    # `corepack pnpm` directly: `corepack enable` fails on Render (read-only /usr/bin).
+    # --prod=false: NODE_ENV=production would otherwise skip the build tools (TypeScript, Nest CLI).
+    # --filter @trip/api...: the API and what it depends on (@trip/shared), built in order.
+    # Migrations run with our own migrator script: drizzle-kit fails silently in CI. A failed
+    # migration fails the build, so the previous version keeps running.
+    buildCommand: >-
+      corepack pnpm install --frozen-lockfile --prod=false &&
+      corepack pnpm --filter "@trip/api..." run build &&
+      corepack pnpm --filter @trip/api run db:migrate
+    startCommand: node apps/api/dist/main.js
+    # Database-free (see health.controller.ts), so Render's checks never wake Neon.
+    healthCheckPath: /health
+    # Only API-related changes redeploy it.
+    buildFilter:
+      paths:
+        - apps/api/**
+        - packages/shared/**
+        - package.json
+        - pnpm-lock.yaml
+        - .node-version
+        - render.yaml
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: COREPACK_ENABLE_DOWNLOAD_PROMPT
+        value: "0"
+      # Visitors' IPs come from the web server (CLIENT_IP_SECRET); see env.ts.
+      - key: TRUST_PROXY_HOPS
+        value: "0"
+      - key: EMAIL_MODE
+        value: resend
+      # sync: false = Render asks for these when the Blueprint is created; they never live in git.
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: CLIENT_IP_SECRET
+        sync: false
+      - key: WEB_URL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: BACHS_SECRET_KEY
+        sync: false
+      - key: BACHS_BASE_URL
+        sync: false
+      - key: BACHS_WEBHOOK_SECRET
+        sync: false

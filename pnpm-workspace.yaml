@@ -1,3 +1,10 @@
 packages:
   - apps/*
   - packages/*
+
+# pnpm 11 stops a fresh install (as on Render and Vercel) when a dependency wants to run a build
+# script nobody approved. These two are expected: esbuild sets up its compiler binary (Vite,
+# Vitest, drizzle-kit), unrs-resolver its native module resolver (ESLint's import rules).
+allowBuilds:
+  esbuild: true
+  unrs-resolver: true
