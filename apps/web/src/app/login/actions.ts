@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { among, refusal } from "@/lib/refusal";
 import { safeNext } from "@/lib/safe-next";
 import { saveSession } from "@/lib/session";
+import { visitorIp } from "@/lib/visitor-ip";
 import { initialLoginState, type LoginState } from "./login-state";
 
 // One action for both stages: before a code is sent it emails one, after that it checks it.
@@ -20,7 +21,8 @@ async function send(form: FormData): Promise<LoginState> {
   const parsed = requestCodeSchema.safeParse({ email });
   if (!parsed.success) return { ...initialLoginState, email, issues: issuesByField(parsed.error.issues) };
 
-  const res = await api<RequestCodeResponse>("/auth/code", { method: "POST", body: parsed.data });
+  // Counted against this visitor's IP, not this server's (which every visitor shares).
+  const res = await api<RequestCodeResponse>("/auth/code", { method: "POST", body: parsed.data, clientIp: await visitorIp() });
   if (!res.ok) return { ...initialLoginState, email, ...refusal(res.error, "The code wasn't sent. Try again.", among("email")) };
   return { ...initialLoginState, email: parsed.data.email, sent: true, demoCode: res.data.demoCode };
 }

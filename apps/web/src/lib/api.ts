@@ -10,18 +10,23 @@ type Options = {
   token?: string;
   // Extra request headers, e.g. Idempotency-Key when starting a payment.
   headers?: Record<string, string>;
+  // The visitor's IP (see visitorIp), for routes the API rate-limits per IP.
+  clientIp?: string;
 };
 
 // The one place the web server calls the API. Errors come back as values, not exceptions, so
 // forms can show the API's message (and per-field issues) next to the right input.
-export async function api<T>(path: string, { method = "GET", body, token, headers }: Options = {}): Promise<ApiResult<T>> {
+export async function api<T>(path: string, { method = "GET", body, token, headers, clientIp }: Options = {}): Promise<ApiResult<T>> {
+  const { API_URL, CLIENT_IP_SECRET } = webEnv();
   let res: Response;
   try {
-    res = await fetch(`${webEnv().API_URL}${path}`, {
+    res = await fetch(`${API_URL}${path}`, {
       method,
       headers: {
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        // The API only believes X-Client-IP alongside the shared secret.
+        ...(clientIp && CLIENT_IP_SECRET ? { "X-Client-IP": clientIp, "X-Client-IP-Secret": CLIENT_IP_SECRET } : {}),
         ...headers,
       },
       body: body === undefined ? undefined : JSON.stringify(body),

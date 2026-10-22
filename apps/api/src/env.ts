@@ -25,9 +25,15 @@ const envSchema = z
     PORT: z.coerce.number().int().positive().default(8000),
     // .trim(): a pasted leading space once broke production.
     DATABASE_URL: z.string().trim().pipe(z.url()),
-    // How many proxies sit in front of the API and add X-Forwarded-For (Render: confirm at deploy).
-    // 0 = use the direct connection's IP. Too high lets clients fake their IP, so it's never a guess.
+    // How many proxies sit in front of the API and add X-Forwarded-For. 0 = use the direct
+    // connection's IP. Too high lets clients fake their IP, so it's never a guess. Visitors' IPs
+    // come from the web server instead (CLIENT_IP_SECRET), so this only affects direct callers:
+    // 0 on Render too, which puts them all in one rate-limit bucket that can't be faked.
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
+    // Shared with the web server, which passes each visitor's IP in X-Client-IP. Without it every
+    // visitor arrives from the web server's IP and they'd all share one set of IP rate limits.
+    // Only requests carrying this secret may set the IP, or anyone could fake a new one per request.
+    CLIENT_IP_SECRET: z.string().trim().min(32, "Use at least 32 random characters").optional(),
     // The web app's address: where Bachs sends members back after paying.
     WEB_URL: z.string().trim().pipe(z.url()).default("http://localhost:3001"),
     // Bachs API. Optional outside production (tests use a fake provider); sandbox by default.
@@ -56,6 +62,9 @@ const envSchema = z
       }
       if (!env.BACHS_WEBHOOK_SECRET) {
         ctx.addIssue({ code: "custom", path: ["BACHS_WEBHOOK_SECRET"], message: "Production needs the Bachs webhook secret" });
+      }
+      if (!env.CLIENT_IP_SECRET) {
+        ctx.addIssue({ code: "custom", path: ["CLIENT_IP_SECRET"], message: "Production needs the secret shared with the web server" });
       }
       if (env.EMAIL_MODE === "demo") {
         // Demo mode hands the code to whoever asks, and production holds real money.
