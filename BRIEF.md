@@ -1,4 +1,4 @@
-# Project Brief: Group Trips with Shared Funding (working name: TBD)
+# Project Brief: Group Trips with Shared Funding
 
 ## Who I am and how I want to work
 I'm a fullstack developer with 4+ years of production React/Next.js experience, deepening my backend skills. I've already shipped one fullstack app (a real-time, geo-based marketplace). I'm building this one with you, but **learning is as important as shipping**. Work with me like this:
