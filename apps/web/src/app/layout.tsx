@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Familjen_Grotesk, Fraunces, Space_Mono } from "next/font/google";
+import { WakeNotice } from "@/components/wake-notice";
 import { DESCRIPTION, SITE_NAME, SITE_URL, TAGLINE } from "@/lib/site";
 import "./globals.css";
 
@@ -54,7 +55,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       data-scroll-behavior="smooth"
       className={`${familjen.variable} ${fraunces.variable} ${spaceMono.variable} antialiased`}
     >
-      <body className="flex min-h-dvh flex-col font-sans">{children}</body>
+      <body className="flex min-h-dvh flex-col font-sans">
+        {children}
+        <WakeNotice />
+      </body>
     </html>
   );
 }
