@@ -5,14 +5,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../db/client.js";
 import { DB } from "../db/db.module.js";
 import { loginCodes } from "../db/schema.js";
-import { startTestApp } from "../test/start-test-app.js";
+import { type CapturingMailer, startTestApp } from "../test/start-test-app.js";
 
 let app: INestApplication;
 let baseUrl: string;
 let db: Db;
+let mailer: CapturingMailer;
 
 beforeAll(async () => {
-  ({ app, baseUrl } = await startTestApp());
+  ({ app, baseUrl, mailer } = await startTestApp());
   db = app.get<Db>(DB);
 });
 
@@ -65,6 +66,14 @@ describe("POST /auth/code", () => {
     const res = await requestCode("not-an-email");
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ error: "validation", issues: { email: [expect.any(String)] } });
+  });
+
+  it("says so plainly when the email can't be sent", async () => {
+    const email = uniqueEmail();
+    mailer.failingFor.add(email);
+    const res = await requestCode(email);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "email_failed", message: "We couldn't send the email. Try again in a minute." });
   });
 });
 

@@ -3,6 +3,7 @@ import { Test } from "@nestjs/testing";
 import { AppModule } from "../app.module.js";
 import { LOGIN_CODE_LIMITS, type RateLimit } from "../auth/login-code-limits.js";
 import { LoginCodeMailer } from "../auth/login-code-mailer.js";
+import { EmailSendError } from "../auth/resend-sender.js";
 import { configureApp } from "../configure-app.js";
 import { BachsProvider } from "../payments/bachs.provider.js";
 import {
@@ -25,7 +26,11 @@ export class CapturingMailer {
   // Off by default, so most tests see the real-email response; the demo-mode test turns it on.
   constructor(readonly showsCode = false) {}
 
+  // Addresses whose emails "fail", like Resend being down (per address: tests run concurrently).
+  readonly failingFor = new Set<string>();
+
   sendLoginCode(email: string, code: string): Promise<void> {
+    if (this.failingFor.has(email)) return Promise.reject(new EmailSendError("fake email service down"));
     this.codes.set(email, code);
     return Promise.resolve();
   }

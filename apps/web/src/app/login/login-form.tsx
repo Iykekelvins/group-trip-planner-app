@@ -51,7 +51,7 @@ export function LoginForm() {
           ) : (
             <p className="text-muted">
               We sent a 6-digit code to <strong className="font-semibold break-all text-text">{state.email}</strong>. It
-              expires in 10 minutes.
+              expires in 10 minutes. Not there? Check your spam folder.
             </p>
           )}
           <Field

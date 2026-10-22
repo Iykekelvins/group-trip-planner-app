@@ -5,6 +5,8 @@ import {
   HttpStatus,
   Inject,
   Injectable,
+  Logger,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from "@nestjs/common";
 import type { ApiError, AuthTokens, VerifyCode, VerifyCodeResponse } from "@trip/shared";
@@ -15,6 +17,7 @@ import { loginCodeRequests, loginCodes, users } from "../db/schema.js";
 import { describeWindow, LOGIN_CODE_LIMITS, type RateLimit } from "./login-code-limits.js";
 import { LoginCodeMailer } from "./login-code-mailer.js";
 import { RefreshTokensService } from "./refresh-tokens.service.js";
+import { EmailSendError } from "./resend-sender.js";
 import { signAccessToken } from "./tokens.js";
 
 const CODE_TTL_MS = 10 * 60 * 1000;
@@ -33,6 +36,8 @@ const invalidCode = () =>
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly mailer: LoginCodeMailer,
@@ -72,7 +77,18 @@ export class AuthService {
       });
     });
 
-    await this.mailer.sendLoginCode(email, code);
+    try {
+      await this.mailer.sendLoginCode(email, code, CODE_TTL_MS / 60_000);
+    } catch (error) {
+      if (!(error instanceof EmailSendError)) throw error;
+      // The reason (bad key, unverified domain, Resend down) is for the logs, not for the visitor.
+      // The request still counts toward the limits, so retries can't hammer the email service.
+      this.logger.error(`Login code email to ${email} failed: ${error.message}`);
+      throw new ServiceUnavailableException({
+        error: "email_failed",
+        message: "We couldn't send the email. Try again in a minute.",
+      } satisfies ApiError);
+    }
     return this.mailer.showsCode ? { demoCode: code } : {};
   }
 

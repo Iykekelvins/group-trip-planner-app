@@ -35,9 +35,17 @@ const envSchema = z
     BACHS_BASE_URL: z.string().trim().pipe(z.url()).default("https://sandbox-api.bachs.io"),
     // Verifies Bachs' webhook deliveries (from the webhook endpoint's page in Bachs' dashboard).
     BACHS_WEBHOOK_SECRET: z.string().trim().min(1).optional(),
-    // How login codes reach people. demo: shown in the app, nothing sent (free, but anyone can log
-    // in as anyone, so only for a demo with test data). A real email sender joins this list later.
-    EMAIL_MODE: z.enum(["demo"]).default("demo"),
+    // How login codes reach people. demo: shown in the app, nothing sent (anyone can log in as
+    // anyone, so never in production). resend: emailed through Resend's API.
+    EMAIL_MODE: z.enum(["demo", "resend"]).default("demo"),
+    // Resend API key (resend.com > API Keys; "Sending access" is enough).
+    RESEND_API_KEY: z.string().trim().min(1).optional(),
+    // Who codes come from, on a domain verified in Resend: "Group Trips <login@trips.example.com>".
+    EMAIL_FROM: z
+      .string()
+      .trim()
+      .regex(/^([^<>]+<[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+>|[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+)$/, 'Use "Name <address@domain>" or just the address')
+      .optional(),
     // Signs access tokens. Anyone holding it can forge a login as any user.
     JWT_SECRET: z.string().trim().min(32, "Use at least 32 random characters"),
   })
@@ -49,8 +57,20 @@ const envSchema = z
       if (!env.BACHS_WEBHOOK_SECRET) {
         ctx.addIssue({ code: "custom", path: ["BACHS_WEBHOOK_SECRET"], message: "Production needs the Bachs webhook secret" });
       }
+      if (env.EMAIL_MODE === "demo") {
+        // Demo mode hands the code to whoever asks, and production holds real money.
+        ctx.addIssue({ code: "custom", path: ["EMAIL_MODE"], message: "Production needs a real email sender (resend)" });
+      }
       if (!env.WEB_URL.startsWith("https://")) {
         ctx.addIssue({ code: "custom", path: ["WEB_URL"], message: "Production needs an https web address" });
+      }
+    }
+    if (env.EMAIL_MODE === "resend") {
+      if (!env.RESEND_API_KEY) {
+        ctx.addIssue({ code: "custom", path: ["RESEND_API_KEY"], message: "EMAIL_MODE=resend needs the Resend API key" });
+      }
+      if (!env.EMAIL_FROM) {
+        ctx.addIssue({ code: "custom", path: ["EMAIL_FROM"], message: "EMAIL_MODE=resend needs a sender address" });
       }
     }
     if (env.NODE_ENV === "production" && /change.?me|example|placeholder|test/i.test(env.JWT_SECRET)) {
@@ -63,7 +83,9 @@ const envSchema = z
     }
   });
 
-const parsed = envSchema.safeParse(process.env);
+// A blank line in .env (`RESEND_API_KEY=`, as copied from .env.example) means "not set", not "".
+const setVars = Object.fromEntries(Object.entries(process.env).filter(([, value]) => value?.trim()));
+const parsed = envSchema.safeParse(setVars);
 if (!parsed.success) {
   console.error("Invalid environment:", z.flattenError(parsed.error).fieldErrors);
   process.exit(1);
