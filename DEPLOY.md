@@ -36,9 +36,19 @@ for each `sync: false` value:
 | `JWT_SECRET`, `CLIENT_IP_SECRET` | step 1 |
 | `WEB_URL` | `https://trips.<your domain>` (the address you'll give Vercel in step 5) |
 | `RESEND_API_KEY` | step 3 |
-| `EMAIL_FROM` | `Group Trips <login@trips.<your domain>>` |
-| `BACHS_SECRET_KEY`, `BACHS_BASE_URL` | sandbox key and `https://sandbox-api.bachs.io` while testing; live ones for real money |
-| `BACHS_WEBHOOK_SECRET` | step 6 (put anything 1+ characters for now, then replace it) |
+| `EMAIL_FROM` | e.g. `Group Trips <login@trips.yourportfolio.com>` (inbox name, then the address in `<>`) |
+| `BACHS_SECRET_KEY` | Bachs key (below): `sk_sandbox_…` while testing |
+| `BACHS_BASE_URL` | `https://sandbox-api.bachs.io` with a sandbox key; `https://api.bachs.io` with a live one |
+| `BACHS_WEBHOOK_SECRET` | step 6 (put anything, e.g. `temp`, for now, then replace it) |
+
+**Getting the Bachs key:** dashboard > developer section (sidebar, or your company name at the
+top left) > API keys > **Create secret key**. Name it, and tick only `payments:write`: creating
+checkout sessions is the only call the API makes. If a payment is refused with `Bachs 403` in the
+API log, the message names the missing scope (possibly `customers:write`, since the payer's email
+is sent): add just that one. Try it locally with the sandbox key first. Sandbox keys (`sk_sandbox_`) work right after sign-up. Live
+keys (`sk_live_`) come after verifying once (ID + selfie via Smile ID, and a withdrawal bank account
+in the same name; usually within 48 hours). Switch the key and `BACHS_BASE_URL` together: never mix
+sandbox and live. Bachs allows one active key per environment, so a new key means updating Render.
 
 The first deploy installs, builds, runs the migrations, then starts. A failed migration fails the
 deploy and the previous version keeps running. Check `https://<service>.onrender.com/health`
@@ -58,8 +68,14 @@ Then Settings > Domains > add `trips.<your domain>` and create the CNAME record 
 
 ## 6. Bachs webhook
 
-In Bachs' dashboard, add a webhook endpoint `https://<service>.onrender.com/webhooks/bachs`, copy its
-signing secret into Render's `BACHS_WEBHOOK_SECRET`, and redeploy the API.
+Bachs > Developer Portal (bottom left) > Webhooks > **Add destination**:
+
+- URL: `https://<service>.onrender.com/webhooks/bachs`
+- Events: `collection.succeeded`, `collection.underpaid`, `collection.failed`, `checkout.expired`
+  (the only ones the API handles; others are ignored).
+
+Save, open the endpoint, copy its signing secret into Render's `BACHS_WEBHOOK_SECRET`, and redeploy
+the API. When you switch to live, check whether live mode needs its own destination and secret.
 
 ## 7. Check it
 
