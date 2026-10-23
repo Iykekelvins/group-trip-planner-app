@@ -240,10 +240,14 @@ export function todayIn(timeZone: string, now: Date = new Date()): string {
 
 export type MemberProgress = {
   share: Kobo;
+  // Money paid in toward the share. Refunds don't reduce it: money given back (leftovers, an
+  // overpayment) is never a reason to owe again.
   paid: Kobo;
+  // Paid back to them by the group owner.
+  refunded: Kobo;
   // Still owed toward the share (0 once fully paid).
   remaining: Kobo;
-  // Paid beyond the share (bank transfers can overshoot); 0 normally.
+  // Paid beyond the share and not yet given back (bank transfers can overshoot); 0 normally.
   overpaid: Kobo;
   // The next milestone not yet met, and what it takes to meet it. Null once fully paid.
   nextDue: { milestoneId: string; dueOn: string; amount: Kobo } | null;
@@ -255,10 +259,12 @@ export type MemberProgress = {
 // Where one person stands. Payments count toward the earliest unmet milestone: with cumulative
 // targets that falls out naturally, since "met" just means paid >= that milestone's target.
 // A milestone is overdue from the day AFTER its due date.
-export function memberProgress(share: Kobo, schedule: readonly ScheduleEntry[], paid: Kobo, today: string): MemberProgress {
+export function memberProgress(share: Kobo, schedule: readonly ScheduleEntry[], paid: Kobo, today: string, refunded: Kobo = 0): MemberProgress {
   assertKobo(paid, "Paid");
+  assertKobo(refunded, "Refunded");
   const remaining = Math.max(share - paid, 0);
-  const overpaid = Math.max(paid - share, 0);
+  // A refund gives back any overpayment first.
+  const overpaid = Math.max(paid - share - refunded, 0);
 
   const next = schedule.find((e) => e.cumulativeTarget > paid);
   const passed = schedule.filter((e) => e.dueOn < today);
@@ -268,6 +274,7 @@ export function memberProgress(share: Kobo, schedule: readonly ScheduleEntry[], 
   return {
     share,
     paid,
+    refunded,
     remaining,
     overpaid,
     nextDue: next ? { milestoneId: next.milestoneId, dueOn: next.dueOn, amount: next.cumulativeTarget - paid } : null,
@@ -299,13 +306,16 @@ export type TripProgress = {
 export function tripProgress(input: {
   shares: readonly { userId: string; name: string; amount: Kobo }[];
   milestones: readonly PlannedMilestone[];
+  // Money paid in per person (refunds not taken off), and money paid back to them.
   paidByUser: ReadonlyMap<string, Kobo>;
+  refundedByUser?: ReadonlyMap<string, Kobo>;
   today: string;
 }): TripProgress {
   const people = input.shares.map((s) => {
     const schedule = scheduleFor(s.amount, input.milestones);
     const paid = input.paidByUser.get(s.userId) ?? 0;
-    return { ...s, schedule, paid, progress: memberProgress(s.amount, schedule, paid, input.today) };
+    const refunded = input.refundedByUser?.get(s.userId) ?? 0;
+    return { ...s, schedule, paid, progress: memberProgress(s.amount, schedule, paid, input.today, refunded) };
   });
 
   const milestones = input.milestones.map((m, i) => {

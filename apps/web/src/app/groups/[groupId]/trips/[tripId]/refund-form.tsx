@@ -18,7 +18,7 @@ export function RefundForm({
 }: {
   groupId: string;
   tripId: string;
-  people: { id: string; name: string; paid: number }[]; // only people with money in the trip
+  people: { id: string; name: string; balance: number }[]; // only people with money in the trip
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [confirming, setConfirming] = useState<{ userId: string; name: string; amount: string } | null>(null);
@@ -60,7 +60,7 @@ export function RefundForm({
         >
           {people.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.name} (paid {formatNaira(p.paid)})
+              {p.name} ({formatNaira(p.balance)} in)
             </option>
           ))}
         </select>

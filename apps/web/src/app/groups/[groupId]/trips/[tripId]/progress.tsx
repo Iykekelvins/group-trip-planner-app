@@ -39,13 +39,16 @@ function Bar({ value, max, label }: { value: number; max: number; label: string 
 // Where the money stands once funding has started, all worked out by the API from the ledger:
 // what you owe and when, each deadline, everyone in the group, and the pot itself.
 // While funding is open, you can pay from here (`pay` is null otherwise, or if you're not going).
+// Once the trip stops collecting (funded, under way, over or cancelled), nobody is asked for more.
 export function Progress({
   progress,
   myId,
+  collecting,
   pay,
 }: {
   progress: FundingProgress;
   myId: string;
+  collecting: boolean;
   pay: { groupId: string; tripId: string; attemptKey: string } | null;
 }) {
   const me = progress.members.find((m) => m.userId === myId);
@@ -70,7 +73,7 @@ export function Progress({
           <div className="flex flex-col gap-4 rounded-3xl border-2 border-primary bg-surface p-5 sm:p-6">
             <div className="flex items-center justify-between gap-3">
               <h3 className="font-semibold">Your share</h3>
-              <StatusChip member={me} />
+              {(collecting || me.status === "paid") && <StatusChip member={me} />}
             </div>
             <dl className="grid grid-cols-3 gap-3 font-mono text-sm">
               <div>
@@ -88,14 +91,21 @@ export function Progress({
             </dl>
             <Bar value={me.paid} max={me.share} label="Your share paid" />
             {me.nextDue ? (
-              <p className="rounded-2xl bg-accent-soft px-4 py-3 text-on-accent-soft">
-                Next: <strong className="font-mono">{formatNaira(me.nextDue.amount)}</strong> by{" "}
-                <strong>{formatDay(me.nextDue.dueOn)}</strong>
-                {next && <> ({next.label})</>}
-              </p>
+              collecting && (
+                <p className="rounded-2xl bg-accent-soft px-4 py-3 text-on-accent-soft">
+                  Next: <strong className="font-mono">{formatNaira(me.nextDue.amount)}</strong> by{" "}
+                  <strong>{formatDay(me.nextDue.dueOn)}</strong>
+                  {next && <> ({next.label})</>}
+                </p>
+              )
             ) : (
               <p className="flex items-center gap-2 font-semibold text-success">
                 <Check size={18} aria-hidden="true" /> You&apos;ve paid your full share.
+              </p>
+            )}
+            {me.refunded > 0 && (
+              <p className="text-sm text-muted">
+                {formatNaira(me.refunded)} has been paid back to you (see Refunds).
               </p>
             )}
             {pay && me.remaining > 0 && (
@@ -150,12 +160,15 @@ export function Progress({
           <ul className="flex flex-col divide-y-2 divide-dashed divide-border rounded-3xl border-2 border-border bg-surface px-5 sm:px-6">
             {progress.members.map((m) => (
               <li key={m.userId} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3">
-                <span className="font-semibold">{m.userId === myId ? `${m.name} (you)` : m.name}</span>
+                <span className="flex flex-col">
+                  <span className="font-semibold">{m.userId === myId ? `${m.name} (you)` : m.name}</span>
+                  {m.refunded > 0 && <span className="text-sm text-muted">{formatNaira(m.refunded)} paid back</span>}
+                </span>
                 <span className="flex items-center gap-3">
                   <span className="font-mono text-sm tabular-nums">
                     {formatNaira(m.paid)} / {formatNaira(m.share)}
                   </span>
-                  <StatusChip member={m} />
+                  {(collecting || m.status === "paid") && <StatusChip member={m} />}
                 </span>
               </li>
             ))}

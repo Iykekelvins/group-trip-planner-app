@@ -22,6 +22,7 @@ import { DB } from "../db/db.module.js";
 import { fundingMilestones, ledgerEntries, payments, tripShares, users } from "../db/schema.js";
 import { env } from "../env.js";
 import { nairaText } from "../money/naira-text.js";
+import { towardShare } from "../money/toward-share.js";
 import { GROUP_TIME_ZONE } from "../trips/funding.service.js";
 import { TripsService } from "../trips/trips.service.js";
 import { PAYMENT_PROVIDER, type PaymentProvider, PaymentProviderError } from "./payment-provider.js";
@@ -158,7 +159,7 @@ export class ContributionsService {
     const [row] = await this.db
       .select({ total: sql<string>`coalesce(sum(${ledgerEntries.amount}), 0)` })
       .from(ledgerEntries)
-      .where(and(eq(ledgerEntries.tripId, tripId), eq(ledgerEntries.userId, userId)));
+      .where(and(eq(ledgerEntries.tripId, tripId), eq(ledgerEntries.userId, userId), towardShare));
     // sum() of bigint comes back as a string (it may not fit a JS number); ours always does.
     return Number(row!.total);
   }

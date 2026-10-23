@@ -25,6 +25,7 @@ import {
   tripShares,
   users,
 } from "../db/schema.js";
+import { towardShare } from "../money/toward-share.js";
 import { TripsService } from "./trips.service.js";
 
 // Deadlines are calendar days where the group lives. One time zone for the whole app in v1.
@@ -128,9 +129,13 @@ export class FundingService {
         .innerJoin(users, eq(users.id, tripShares.userId))
         .where(eq(tripShares.tripId, tripId)),
       this.loadMilestones(this.db, tripId),
-      // Each member's net payments: contributions, minus any refunds, plus adjustments.
+      // Each member's payments toward their share, and what's been paid back to them.
       this.db
-        .select({ userId: ledgerEntries.userId, total: sql<string>`sum(${ledgerEntries.amount})` })
+        .select({
+          userId: ledgerEntries.userId,
+          paid: sql<string>`coalesce(sum(${ledgerEntries.amount}) filter (where ${towardShare}), 0)`,
+          refunded: sql<string>`coalesce(-sum(${ledgerEntries.amount}) filter (where ${ledgerEntries.kind} = 'refund'), 0)`,
+        })
         .from(ledgerEntries)
         .where(eq(ledgerEntries.tripId, tripId))
         .groupBy(ledgerEntries.userId),
@@ -149,9 +154,11 @@ export class FundingService {
     if (shares.length === 0) throw notConfirmed();
 
     // sum() over bigint comes back as a string; trip amounts always fit a JS number exactly.
-    const paidByUser = new Map(paid.filter((p) => p.userId).map((p) => [p.userId!, Number(p.total)]));
+    const people = paid.filter((p) => p.userId);
+    const paidByUser = new Map(people.map((p) => [p.userId!, Number(p.paid)]));
+    const refundedByUser = new Map(people.map((p) => [p.userId!, Number(p.refunded)]));
     return {
-      ...tripProgress({ shares, milestones, paidByUser, today: todayIn(GROUP_TIME_ZONE) }),
+      ...tripProgress({ shares, milestones, paidByUser, refundedByUser, today: todayIn(GROUP_TIME_ZONE) }),
       pot: {
         received: Number(pot[0]!.received),
         fees: Number(pot[0]!.fees),

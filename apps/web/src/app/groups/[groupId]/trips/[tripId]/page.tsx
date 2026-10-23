@@ -211,6 +211,7 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
         <Progress
           progress={progressRes.data}
           myId={me.id}
+          collecting={trip.status === "funding"}
           // A fresh key each time the page renders: one "Pay" attempt (see startPayment).
           pay={trip.status === "funding" ? { groupId: trip.groupId, tripId: trip.id, attemptKey: crypto.randomUUID() } : null}
         />
@@ -289,7 +290,10 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
               ? {
                   groupId: trip.groupId,
                   tripId: trip.id,
-                  people: progressRes.data.members.filter((m) => m.paid > 0).map((m) => ({ id: m.userId, name: m.name, paid: m.paid })),
+                  // What each person still has in the trip: the most they can be paid back (as the API checks).
+                  people: progressRes.data.members
+                    .map((m) => ({ id: m.userId, name: m.name, balance: m.paid - m.refunded }))
+                    .filter((p) => p.balance > 0),
                 }
               : null
           }

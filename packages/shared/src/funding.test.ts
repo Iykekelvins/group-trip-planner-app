@@ -267,6 +267,7 @@ describe("memberProgress", () => {
     expect(progress(0, "2026-10-08")).toEqual({
       share: 8_333_334,
       paid: 0,
+      refunded: 0,
       remaining: 8_333_334,
       overpaid: 0,
       nextDue: { milestoneId: "m1", dueOn: "2026-11-01", amount: 3_333_333 },
@@ -297,6 +298,24 @@ describe("memberProgress", () => {
   it("is paid once the share is covered, and shows any overpayment", () => {
     expect(progress(8_333_334, "2026-11-20")).toMatchObject({ status: "paid", remaining: 0, nextDue: null });
     expect(progress(8_500_000, "2026-11-20")).toMatchObject({ status: "paid", overpaid: 166_666 });
+  });
+
+  it("never owes again after a refund: it gives back an overpayment first, then leftovers", () => {
+    // Overpaid by 166,666, and exactly that was given back: square.
+    expect(memberProgress(8_333_334, schedule, 8_500_000, "2026-11-20", 166_666)).toMatchObject({
+      status: "paid",
+      paid: 8_500_000,
+      refunded: 166_666,
+      remaining: 0,
+      overpaid: 0,
+    });
+    // Leftovers after the trip: still paid in full, nothing next.
+    expect(memberProgress(8_333_334, schedule, 8_333_334, "2026-12-30", 1_000_000)).toMatchObject({
+      status: "paid",
+      remaining: 0,
+      overpaid: 0,
+      nextDue: null,
+    });
   });
 });
 
@@ -337,5 +356,21 @@ describe("tripProgress", () => {
     const p = progress({ ada: 10_000_000, bola: 10_000_000 });
     expect(p.fullyFunded).toBe(true);
     expect(p.milestones.every((m) => m.met)).toBe(true);
+  });
+
+  it("stays fully funded after leftovers are refunded, and says who got what back", () => {
+    const p = tripProgress({
+      shares,
+      milestones,
+      paidByUser: new Map([["ada", 10_000_000], ["bola", 10_000_000]]),
+      refundedByUser: new Map([["bola", 1_000_000]]),
+      today: "2026-12-30",
+    });
+    expect(p.fullyFunded).toBe(true);
+    expect(p.milestones.every((m) => m.met)).toBe(true);
+    expect(p.members.map((m) => [m.name, m.status, m.refunded])).toEqual([
+      ["Ada", "paid", 0],
+      ["Bola", "paid", 1_000_000],
+    ]);
   });
 });

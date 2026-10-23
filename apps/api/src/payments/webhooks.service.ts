@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { Db, Tx } from "../db/client.js";
 import { DB } from "../db/db.module.js";
 import { ledgerEntries, payments, trips, tripShares, webhookEvents } from "../db/schema.js";
+import { towardShare } from "../money/toward-share.js";
 import { PAYMENT_PROVIDER, type PaymentEvent, type PaymentProvider, type WebhookHeaders } from "./payment-provider.js";
 
 type Outcome = "credited" | "already_credited" | "marked" | "unchanged" | "unknown_payment" | "wrong_currency" | "ignored";
@@ -140,7 +141,7 @@ export class WebhooksService {
             where ${tripShares.tripId} = ${tripId}
               and ${tripShares.amount} > coalesce((
                 select sum(${ledgerEntries.amount}) from ${ledgerEntries}
-                where ${ledgerEntries.tripId} = ${tripId} and ${ledgerEntries.userId} = ${tripShares.userId}
+                where ${ledgerEntries.tripId} = ${tripId} and ${ledgerEntries.userId} = ${tripShares.userId} and ${towardShare}
               ), 0)
           )`,
         ),

@@ -27,7 +27,7 @@ async function tripHolding150k() {
 }
 
 describe("recording a refund", () => {
-  it("takes it out of the pot and off what that person has paid; everyone can see it", async () => {
+  it("takes it out of the pot and shows it against that person; everyone can see it", async () => {
     const { ada, bola, base, refunds } = await tripHolding150k();
 
     const res = await ada.post<Refund>(refunds, { userId: bola.user.id, amount: 2_000_000, note: "  Dropped the boat trip  " });
@@ -37,7 +37,34 @@ describe("recording a refund", () => {
     expect((await bola.get<Refund[]>(refunds)).body.map((r) => r.amount)).toEqual([2_000_000]);
     const { body: progress } = await bola.get<FundingProgress>(`${base}/funding/progress`);
     expect(progress.pot).toEqual({ received: 15_000_000, fees: 0, spent: 0, refunded: 2_000_000, held: 13_000_000 });
-    expect(progress.members.find((m) => m.name === "Bola")!.paid).toBe(3_000_000);
+    // What Bola paid in still counts toward the share; the refund is shown beside it.
+    expect(progress.members.find((m) => m.name === "Bola")).toMatchObject({ paid: 5_000_000, refunded: 2_000_000 });
+    // ...but it can't be refunded twice: only 30,000 of Bola's is left to give back.
+    const tooMuch = await ada.post<ApiError>(refunds, { userId: bola.user.id, amount: 3_000_001 });
+    expect(tooMuch.body.issues).toEqual({ amount: ["They've put in ₦30,000"] });
+  });
+
+  it("returning leftovers after the trip never makes anyone owe again", async () => {
+    const trip = await createFundingTrip({ baseUrl, db }, { Ada: 10_000_000, Bola: 10_000_000 });
+    const [ada, bola] = [trip.people.Ada!, trip.people.Bola!];
+    await payFor(baseUrl, ada, trip.base, 10_000_000);
+    await payFor(baseUrl, bola, trip.base, 10_000_000);
+    expect((await ada.get<TripDetail>(trip.base)).body.status).toBe("funded");
+    await ada.post(`${trip.base}/spending`, { amount: 18_000_000, description: "Villa" });
+    await ada.post(`${trip.base}/status`, { to: "ongoing" });
+    await ada.post(`${trip.base}/status`, { to: "completed" });
+
+    // ₦20,000 left: ₦10,000 back to each.
+    for (const u of [ada, bola]) {
+      expect((await ada.post(`${trip.base}/refunds`, { userId: u.user.id, amount: 1_000_000 })).status).toBe(201);
+    }
+    const { body: progress } = await bola.get<FundingProgress>(`${trip.base}/funding/progress`);
+    expect(progress.fullyFunded).toBe(true);
+    expect(progress.milestones.every((m) => m.met)).toBe(true);
+    for (const m of progress.members) {
+      expect(m).toMatchObject({ paid: 10_000_000, refunded: 1_000_000, remaining: 0, nextDue: null, status: "paid", overpaid: 0 });
+    }
+    expect(progress.pot).toMatchObject({ received: 20_000_000, spent: 18_000_000, refunded: 2_000_000, held: 0 });
   });
 
   it("never returns more than that person put in", async () => {

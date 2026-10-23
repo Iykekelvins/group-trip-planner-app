@@ -9,7 +9,7 @@ export function Refunds({
   record,
 }: {
   refunds: Refund[];
-  record: { groupId: string; tripId: string; people: { id: string; name: string; paid: number }[] } | null;
+  record: { groupId: string; tripId: string; people: { id: string; name: string; balance: number }[] } | null;
 }) {
   if (refunds.length === 0 && !record) return null;
   return (
