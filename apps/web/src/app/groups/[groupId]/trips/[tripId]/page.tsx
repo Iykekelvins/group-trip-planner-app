@@ -8,7 +8,6 @@ import {
   type Refund,
   type Spend,
   type TripDetail,
-  type TripOption,
 } from "@trip/shared";
 import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
@@ -19,7 +18,6 @@ import { Stamp } from "@/components/stamp";
 import { apiAsUser, currentUser } from "@/lib/auth";
 import { formatDateRange, formatNaira } from "@/lib/format";
 import { TRIP_STATUS } from "@/lib/trip-status";
-import { Ballot, leadersOf } from "./ballot";
 import { Budget } from "./budget";
 import { ConfirmForm } from "./confirm-form";
 import { Deadlines } from "./deadlines";
@@ -30,14 +28,13 @@ import { Progress } from "./progress";
 import { Refunds } from "./refunds";
 import { Spending } from "./spending";
 import { TripStep } from "./trip-step";
-import { OpenVoting } from "./controls";
 import { Split } from "./split";
 import { resolveTab, type TripTab, TripTabs } from "./tabs";
 
 export const metadata: Metadata = { title: "Trip" };
 
-// One trip. While it's being decided (idea, voting): the ballots for where and when, and for the
-// organiser, the form that confirms it. Once it's confirmed, three tabs: the day-by-day plan; the
+// One trip. Until it's confirmed (an idea): the organiser's form for where, when and who's going,
+// as the group agreed in their chat. Once it's confirmed, three tabs: the day-by-day plan; the
 // money (budget, who pays what and by when, then funding and spending); and who's going.
 export default function TripPage({ params, searchParams }: PageProps<"/groups/[groupId]/trips/[tripId]">) {
   return (
@@ -49,18 +46,12 @@ export default function TripPage({ params, searchParams }: PageProps<"/groups/[g
   );
 }
 
-function clearLeader(options: TripOption[]) {
-  const leaders = leadersOf(options);
-  return leaders.length === 1 ? leaders[0] : undefined;
-}
-
 async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips/[tripId]">) {
   const { groupId, tripId } = await params;
   const { tab: requestedTab } = await searchParams;
   const path = `/groups/${encodeURIComponent(groupId)}/trips/${encodeURIComponent(tripId)}`;
-  const [res, optionsRes, budgetRes, me] = await Promise.all([
+  const [res, budgetRes, me] = await Promise.all([
     apiAsUser<TripDetail>(path),
-    apiAsUser<TripOption[]>(`${path}/options`),
     apiAsUser<BudgetData>(`${path}/budget`),
     currentUser(),
   ]);
@@ -75,9 +66,8 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
   }
 
   const trip = res.data;
-  const options = optionsRes.ok ? optionsRes.data : [];
   const status = TRIP_STATUS[trip.status];
-  const deciding = trip.status === "idea" || trip.status === "voting";
+  const deciding = trip.status === "idea";
   const when = trip.startsOn && trip.endsOn ? formatDateRange(trip.startsOn, trip.endsOn) : trip.roughDates;
 
   // Only the organiser picks who's going (when confirming, and after until funding starts), so
@@ -101,29 +91,22 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
   const members = groupRes?.ok ? groupRes.data.members : [];
   const isGroupOrganiser = groupRes?.ok === true && groupRes.data.myRole === "admin";
   const canRecordSpend = spendable && isGroupOrganiser;
-  // The organiser's one-way moves from here (opening voting, confirming and starting funding have
-  // their own forms above). Cancelling waits while the trip holds money: refunds come later.
+  // The organiser's one-way moves from here (confirming and starting funding have their own forms
+  // above). Cancelling waits while the trip holds money: refunds come later.
   // The organiser and the people going edit the plan, until the trip's over (the API's rule).
   const canEditPlan =
     ["confirmed", "funding", "funded", "ongoing"].includes(trip.status) &&
     (trip.isOrganiser || trip.participants.some((p) => p.id === me.id));
   const moves = trip.isOrganiser ? availableTransitions(trip.status, "organiser") : [];
   const held = progressRes?.ok ? progressRes.data.pot.held : 0;
-  // Pre-fill with a clear leader on each ballot. A tie or no votes: left for the organiser to
-  // decide (the idea's rough destination, if it had one, stands in for the place).
-  const place = clearLeader(options.filter((o) => o.kind === "destination"));
-  const dates = clearLeader(options.filter((o) => o.kind === "dates"));
   // Once confirmed (it has dates), the page splits into tabs: plan, money, people. While it's being
   // decided, or if it was cancelled before that, it's short enough to stay one page.
   const tabbed = !deciding && trip.startsOn !== null;
   const tab = resolveTab(requestedTab, trip.status);
   const show = (section: TripTab) => !tabbed || tab === section;
 
-  const prefill = {
-    destination: place?.label ?? trip.destination ?? "",
-    startsOn: dates?.startsOn ?? "",
-    endsOn: dates?.endsOn ?? "",
-  };
+  // The idea's rough destination, if it had one, as a starting point.
+  const prefill = { destination: trip.destination ?? "", startsOn: "", endsOn: "" };
 
   return (
     <>
@@ -237,46 +220,17 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
         <section aria-labelledby="decide-heading" className="flex flex-col gap-5">
           <div className="flex flex-col gap-2">
             <h2 id="decide-heading" className="font-display text-3xl font-semibold tracking-tight [font-variation-settings:'SOFT'_100]">
-              {trip.status === "voting" ? "Voting is open" : "Decide together"}
+              Not confirmed yet
             </h2>
             <p className="max-w-2xl text-muted">
-              {trip.status === "voting"
-                ? "Vote for every option that works for you. You can change your mind until the organiser confirms the trip."
-                : "Anyone can suggest destinations and dates. When there are a few to choose from, the organiser opens voting."}
+              {trip.isOrganiser
+                ? "Once the group has agreed where, when and who's going, confirm it here. Then you can plan the money."
+                : `Once ${trip.organiser.name} confirms where, when and who's going, the plan and the money come next.`}
             </p>
           </div>
 
-          {trip.isOrganiser && trip.status === "idea" && <OpenVoting groupId={trip.groupId} tripId={trip.id} />}
-
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-            <Ballot
-              groupId={trip.groupId}
-              tripId={trip.id}
-              status={trip.status}
-              kind="destination"
-              title="Where to?"
-              options={options.filter((o) => o.kind === "destination")}
-            />
-            <Ballot
-              groupId={trip.groupId}
-              tripId={trip.id}
-              status={trip.status}
-              kind="dates"
-              title="When?"
-              options={options.filter((o) => o.kind === "dates")}
-            />
-          </div>
-
           {canConfirm && members.length > 0 && (
-            <ConfirmForm
-              // A fresh form when the leaders change, so the pre-fill follows the votes.
-              key={`${prefill.destination}|${prefill.startsOn}|${prefill.endsOn}`}
-              groupId={trip.groupId}
-              tripId={trip.id}
-              prefill={prefill}
-              members={members}
-              myId={trip.organiser.id}
-            />
+            <ConfirmForm groupId={trip.groupId} tripId={trip.id} prefill={prefill} members={members} myId={trip.organiser.id} />
           )}
         </section>
       )}

@@ -3,7 +3,6 @@ import { koboSchema } from "./money.js";
 
 export const TRIP_STATUSES = [
   "idea",
-  "voting",
   "confirmed",
   "funding",
   "funded",
@@ -28,25 +27,7 @@ export type CreateTrip = z.infer<typeof createTripSchema>;
 export const transitionTripSchema = z.object({ to: z.enum(TRIP_STATUSES) });
 export type TransitionTrip = z.infer<typeof transitionTripSchema>;
 
-export const TRIP_OPTION_KINDS = ["destination", "dates"] as const;
-export type TripOptionKind = (typeof TRIP_OPTION_KINDS)[number];
-
-// A candidate destination, or a candidate date range, for members to vote on.
-export const createTripOptionSchema = z
-  .discriminatedUnion("kind", [
-    z.object({ kind: z.literal("destination"), label: z.string().trim().min(1).max(120) }),
-    z.object({ kind: z.literal("dates"), startsOn: z.iso.date(), endsOn: z.iso.date() }),
-  ])
-  .superRefine((option, ctx) => {
-    // ISO dates ("2026-12-01") compare correctly as plain strings.
-    if (option.kind === "dates" && option.endsOn < option.startsOn) {
-      ctx.addIssue({ code: "custom", path: ["endsOn"], message: "The trip can't end before it starts" });
-    }
-  });
-export type CreateTripOption = z.infer<typeof createTripOptionSchema>;
-
-// Locks in the trip: final destination, dates and who's going. The organiser's call
-// (votes guide it; the web app pre-fills the winners).
+// Locks in the trip: final destination, dates and who's going, as the group agreed in their chat.
 // Who's going. Duplicates are dropped rather than rejected: listing someone twice means the same thing.
 const participantIdsSchema = z
   .array(z.uuid())
@@ -71,18 +52,6 @@ export type ConfirmTrip = z.infer<typeof confirmTripSchema>;
 // Changing who's going after confirmation (someone drops out, someone joins), before funding.
 export const updateParticipantsSchema = z.object({ participantIds: participantIdsSchema });
 export type UpdateParticipants = z.infer<typeof updateParticipantsSchema>;
-
-export type TripOption = {
-  id: string;
-  kind: TripOptionKind;
-  label: string | null;
-  startsOn: string | null;
-  endsOn: string | null;
-  voteCount: number;
-  votedByMe: boolean;
-  // Votes are open: friends see who wants what.
-  voters: { id: string; name: string }[];
-};
 
 export type TripSummary = {
   id: string;

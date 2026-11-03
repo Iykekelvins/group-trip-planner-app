@@ -5,7 +5,7 @@ import { buttonStyles } from "@/components/button-styles";
 import { Reveal } from "@/components/reveal";
 import { Stamp } from "@/components/stamp";
 import { BoardingPass } from "./_components/boarding-pass";
-import { Ballot, GroupChat, Itinerary, Receipt } from "./_components/trip-story";
+import { GroupChat, Itinerary, Receipt } from "./_components/trip-story";
 
 // One trip's story, from the group chat to boarding, with each feature shown as the thing it
 // replaces. Server components only: the page renders to static HTML and adds no JavaScript of its
@@ -17,24 +17,18 @@ const CHAPTERS: { id?: string; label: string; title: string; body: ReactNode; pr
   {
     label: "01 · The group chat",
     title: "It starts where it always does.",
-    body: "Someone says “December?” and everyone says yes. Turn that into a group in a minute and share an invite link. Links expire, so old ones can't be passed around.",
+    body: "Agree on where and when in the chat, like you always do. Then turn it into a group in a minute and share an invite link. Links expire, so old ones can't be passed around.",
     prop: <GroupChat />,
   },
   {
-    label: "02 · The vote",
-    title: "Everyone gets a say.",
-    body: "Suggest destinations and dates, then vote. The loudest person in the chat no longer decides for everyone.",
-    prop: <Ballot />,
-  },
-  {
-    label: "03 · The plan",
+    label: "02 · The plan",
     title: "One plan, not forty screenshots.",
     body: "Build the day-by-day itinerary and the budget together. The budget is what the trip costs, and everyone's share follows from it.",
     prop: <Itinerary />,
   },
   {
     id: "the-money",
-    label: "04 · The money",
+    label: "03 · The money",
     title: "Everyone pays their part. Everyone can see it.",
     body: (
       <>
@@ -90,8 +84,8 @@ export default function LandingPage() {
             <em className="font-normal text-on-accent-soft">Fund it together.</em>
           </h1>
           <p className="max-w-2xl text-lg text-muted motion-safe:animate-rise sm:text-xl" style={rise(160)}>
-            From the group chat to the departure lounge: vote on where you&apos;re going, plan the days, and pay your
-            share in steps, with everyone able to see who&apos;s paid and where the money goes.
+            From the group chat to the departure lounge: once you&apos;ve agreed where you&apos;re going, plan the days
+            and pay your share in steps, with everyone able to see who&apos;s paid and where the money goes.
           </p>
           <div className="flex flex-col gap-3 motion-safe:animate-rise sm:flex-row" style={rise(240)}>
             <Link href="/groups" className={buttonStyles()}>

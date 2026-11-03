@@ -7,9 +7,7 @@ const ACTORS: TripActor[] = ["organiser", "member", "system"];
 // The expected rules, written out by hand as "from>to:actor", independently of TRIP_TRANSITIONS.
 // If the table in the code changes, this list must be changed on purpose too.
 const ALLOWED = new Set([
-  "idea>voting:organiser",
   "idea>confirmed:organiser",
-  "voting>confirmed:organiser",
   "confirmed>funding:organiser",
   "funding>funded:system",
   "funded>ongoing:system",
@@ -17,13 +15,12 @@ const ALLOWED = new Set([
   "ongoing>completed:system",
   "ongoing>completed:organiser",
   "idea>cancelled:organiser",
-  "voting>cancelled:organiser",
   "confirmed>cancelled:organiser",
   "funding>cancelled:organiser",
   "funded>cancelled:organiser",
 ]);
 
-// Every (from, to, actor) combination: 8 × 8 × 3 = 192 cases.
+// Every (from, to, actor) combination: 7 × 7 × 3 = 147 cases.
 const allCases = TRIP_STATUSES.flatMap((from) =>
   TRIP_STATUSES.flatMap((to) => ACTORS.map((actor) => ({ from, to, actor }))),
 );
@@ -39,8 +36,8 @@ describe("checkTransition", () => {
   });
 
   it("separates 'no such step' from 'not your step to take'", () => {
-    expect(checkTransition("completed", "voting", "organiser")).toEqual({ ok: false, reason: "invalid_transition" });
-    expect(checkTransition("voting", "confirmed", "member")).toEqual({ ok: false, reason: "forbidden" });
+    expect(checkTransition("completed", "confirmed", "organiser")).toEqual({ ok: false, reason: "invalid_transition" });
+    expect(checkTransition("idea", "confirmed", "member")).toEqual({ ok: false, reason: "forbidden" });
     expect(checkTransition("funding", "funded", "organiser")).toEqual({ ok: false, reason: "forbidden" });
   });
 
@@ -64,7 +61,7 @@ describe("checkTransition", () => {
 
 describe("availableTransitions", () => {
   it("lists what the organiser can do next", () => {
-    expect(availableTransitions("idea", "organiser")).toEqual(["voting", "confirmed", "cancelled"]);
+    expect(availableTransitions("idea", "organiser")).toEqual(["confirmed", "cancelled"]);
     expect(availableTransitions("funding", "organiser")).toEqual(["cancelled"]);
     expect(availableTransitions("funding", "system")).toEqual(["funded"]);
   });

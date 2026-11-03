@@ -16,11 +16,11 @@ import {
   type TripStatus,
   type TripSummary,
 } from "@trip/shared";
-import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db, Tx } from "../db/client.js";
 import { DB } from "../db/db.module.js";
-import { groupMembers, groups, ledgerEntries, tripOptions, tripParticipants, trips, users } from "../db/schema.js";
+import { groupMembers, groups, ledgerEntries, tripParticipants, trips, users } from "../db/schema.js";
 import { nairaText } from "../money/naira-text.js";
 
 export const tripNotFound = () =>
@@ -86,7 +86,6 @@ export class TripsService {
     assertTransition(trip.status, to, trip.actor);
 
     // 2. Preconditions that depend on the trip's data.
-    if (to === "voting") await this.assertVotable(tripId);
     if (to === "confirmed") {
       // Confirming needs the chosen destination, dates and who's going: see confirm().
       throw conflict("use_confirm", "Confirm a trip with the confirm action");
@@ -205,18 +204,6 @@ export class TripsService {
         message: "Some fields are invalid",
         issues: { participantIds: ["Everyone going must be a member of the group"] },
       } satisfies ApiError);
-    }
-  }
-
-  // Voting needs something to choose between: at least two options of the same kind.
-  private async assertVotable(tripId: string): Promise<void> {
-    const counts = await this.db
-      .select({ kind: tripOptions.kind, total: count() })
-      .from(tripOptions)
-      .where(eq(tripOptions.tripId, tripId))
-      .groupBy(tripOptions.kind);
-    if (!counts.some((c) => c.total >= 2)) {
-      throw conflict("not_enough_options", "Add at least two destinations or two date options to vote on");
     }
   }
 

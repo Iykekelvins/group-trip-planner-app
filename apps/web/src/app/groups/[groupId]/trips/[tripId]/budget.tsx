@@ -3,7 +3,7 @@ import { formatNaira } from "@/lib/format";
 import { AddBudgetItemForm, RemoveBudgetItem } from "./budget-controls";
 import { BUDGET_CATEGORY_LABEL } from "./budget-labels";
 
-const PLANNING: TripStatus[] = ["idea", "voting", "confirmed"];
+const PLANNING: TripStatus[] = ["idea", "confirmed"];
 
 function note(status: TripStatus, canEdit: boolean) {
   if (status === "cancelled") return "What the trip would have cost.";

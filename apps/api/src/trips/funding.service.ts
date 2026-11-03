@@ -31,7 +31,7 @@ import { TripsService } from "./trips.service.js";
 // Deadlines are calendar days where the group lives. One time zone for the whole app in v1.
 export const GROUP_TIME_ZONE = "Africa/Lagos";
 
-const PLANNING: readonly TripStatus[] = ["idea", "voting", "confirmed"];
+const PLANNING: readonly TripStatus[] = ["idea", "confirmed"];
 
 const notConfirmed = () =>
   new ConflictException({

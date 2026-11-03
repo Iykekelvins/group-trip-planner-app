@@ -14,7 +14,7 @@ const conflict = (error: string, message: string) => new ConflictException({ err
 // Trips where money is being collected, held or spent. Someone with a share in one can't leave.
 const MONEY_STATUSES: TripStatus[] = ["funding", "funded", "ongoing"];
 // Trips still being planned: leaving just takes you off their "who's going" list.
-const PLANNING_STATUSES: TripStatus[] = ["idea", "voting", "confirmed"];
+const PLANNING_STATUSES: TripStatus[] = ["idea", "confirmed"];
 // Trips that are over, one way or the other.
 const FINISHED_STATUSES: TripStatus[] = ["completed", "cancelled"];
 

@@ -10,9 +10,8 @@ import type { ConfirmState } from "./states";
 
 type Prefill = { destination: string; startsOn: string; endsOn: string };
 
-// The organiser's final call: where, when and who's going. Pre-filled with the ballot leaders
-// (the page passes them in), but any of it can be changed: the votes guide, they don't decide.
-// Folded away in a native <details> until the organiser is ready.
+// The organiser records what the group agreed: where, when and who's going. Starts from the
+// idea's rough destination, if it had one. Folded away in a native <details> until they're ready.
 export function ConfirmForm({
   groupId,
   tripId,
@@ -40,8 +39,8 @@ export function ConfirmForm({
       </summary>
       <form action={action} className="flex flex-col gap-5 px-5 pb-5 sm:px-6 sm:pb-6">
         <p className="max-w-2xl text-sm text-muted">
-          This closes the ballots and locks in where, when and who&apos;s going. Filled in with what&apos;s leading;
-          change anything you need to.
+          This locks in where, when and who&apos;s going, as agreed in your group chat. Who&apos;s going can still change
+          until funding starts.
         </p>
         <Field
           id="confirm-destination"

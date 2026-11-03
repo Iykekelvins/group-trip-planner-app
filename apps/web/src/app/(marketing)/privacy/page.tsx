@@ -83,7 +83,7 @@ export default function PrivacyPage() {
               stop anyone flooding an inbox or guessing codes.
             </>,
             <>
-              <strong>What you add to a group:</strong> group and trip names, suggestions and votes, the itinerary and
+              <strong>What you add to a group:</strong> group and trip names, who&apos;s going, the itinerary and
               the budget.
             </>,
             <>

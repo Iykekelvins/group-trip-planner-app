@@ -9,7 +9,7 @@ export const SITE_URL = new URL(process.env.SITE_URL?.trim() || (vercelUrl ? `ht
 export const SITE_NAME = "Group Trips";
 export const TAGLINE = "Plan the trip. Fund it together.";
 export const DESCRIPTION =
-  "Pick the destination with your friends, build the itinerary and budget, and pay your share in steps. Everyone sees who's paid and where the money goes.";
+  "Agreed on a trip with your friends? Plan the days, set the budget and pay your share in steps. Everyone sees who's paid and where the money goes.";
 
 // Where privacy questions and deletion requests go (shown on /privacy).
 export const CONTACT_EMAIL = "kelvinochubili@gmail.com";

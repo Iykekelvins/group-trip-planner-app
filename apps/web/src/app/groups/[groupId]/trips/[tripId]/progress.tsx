@@ -154,7 +154,7 @@ export function Progress({
       </div>
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-        {/* Everyone: open between friends, like the votes. */}
+        {/* Everyone: open between friends. */}
         <div className="flex flex-col gap-3">
           <h3 className="font-semibold">Everyone</h3>
           <ul className="flex flex-col divide-y-2 divide-dashed divide-border rounded-3xl border-2 border-border bg-surface px-5 sm:px-6">

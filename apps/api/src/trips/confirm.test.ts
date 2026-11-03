@@ -55,7 +55,7 @@ describe("confirming a trip", () => {
     expect(res.body.participants.map((p) => p.name)).not.toContain(chidi!.user.name);
   });
 
-  it("works straight from an idea, skipping voting", async () => {
+  it("works straight from an idea", async () => {
     const { organiser, base } = await tripIdea();
     expect((await confirm(organiser, base, confirmBody([organiser]))).status).toBe(200);
   });
@@ -112,13 +112,6 @@ describe("confirming a trip", () => {
     expect(res.body).toMatchObject({ error: "use_confirm" });
   });
 
-  it("closes options and voting", async () => {
-    const { organiser, base } = await tripIdea();
-    await confirm(organiser, base, confirmBody([organiser]));
-    const res = await organiser.post(`${base}/options`, { kind: "destination", label: "Too late" });
-    expect(res.status).toBe(409);
-    expect(res.body).toMatchObject({ error: "trip_not_open" });
-  });
 });
 
 describe("cancelling a trip", () => {
@@ -141,7 +134,7 @@ describe("cancelling a trip", () => {
   it("is final", async () => {
     const { organiser, base } = await tripIdea();
     await organiser.post(`${base}/status`, { to: "cancelled" });
-    for (const to of ["idea", "voting", "cancelled"]) {
+    for (const to of ["idea", "confirmed", "cancelled"]) {
       expect((await organiser.post(`${base}/status`, { to })).status).toBe(409);
     }
     expect((await confirm(organiser, base, confirmBody([organiser]))).status).toBe(409);

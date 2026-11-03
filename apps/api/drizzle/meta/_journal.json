@@ -127,6 +127,13 @@
       "when": 1791530511342,
       "tag": "0017_opposite_dust",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1793700631273,
+      "tag": "0018_superb_genesis",
+      "breakpoints": true
     }
   ]
 }

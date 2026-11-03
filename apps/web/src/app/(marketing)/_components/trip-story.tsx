@@ -1,5 +1,4 @@
 import { Reveal } from "@/components/reveal";
-import { Stamp } from "@/components/stamp";
 import { formatNaira } from "@/lib/format";
 import { BUDGET, MEMBERS, MILESTONES, RECEIVED, SHARE, SPENT, TOTAL, TRIP } from "./example-trip";
 
@@ -40,55 +39,7 @@ export function GroupChat() {
   );
 }
 
-/** 02: the vote. Tally marks, like a whiteboard. */
-export function Ballot() {
-  const rounds = [
-    {
-      question: "Where to?",
-      options: [
-        { name: TRIP.to.city, votes: 3, chosen: true },
-        { name: "Cape Coast", votes: 1 },
-      ],
-    },
-    {
-      question: "When?",
-      options: [
-        { name: `${TRIP.departs} – ${TRIP.returns}`, votes: 4, chosen: true },
-        { name: "8 – 14 Jan", votes: 0 },
-      ],
-    },
-  ];
-  return (
-    <div className="flex flex-col gap-5 rounded-3xl border-2 border-border bg-surface p-5 sm:p-6">
-      {rounds.map((round) => (
-        <div key={round.question} className="flex flex-col gap-2">
-          <p className={label}>Ballot · {round.question}</p>
-          <ul className="flex flex-col divide-y-2 divide-dashed divide-border">
-            {round.options.map((o, i) => (
-              <Reveal as="li" kind="rise" i={i + 1} key={o.name} className="flex items-center justify-between gap-3 py-3">
-                <span className={`font-display text-2xl ${o.chosen ? "font-semibold" : "text-muted line-through decoration-2"}`}>
-                  {o.name}
-                </span>
-                <span className="flex items-center gap-3">
-                  <span className="font-mono text-lg tracking-[0.2em]" aria-label={`${o.votes} votes`}>
-                    {"|".repeat(o.votes) || "–"}
-                  </span>
-                  {o.chosen && (
-                    <Stamp tone="accent" tilt={-8} animate="view">
-                      Chosen
-                    </Stamp>
-                  )}
-                </span>
-              </Reveal>
-            ))}
-          </ul>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** 03: the plan. Days as a strip of tickets, then the budget that sets everyone's share. */
+/** 02: the plan. Days as a strip of tickets, then the budget that sets everyone's share. */
 export function Itinerary() {
   const days = [
     { day: "Day 1", date: TRIP.departs, plan: "Land in Stone Town. Sunset at Forodhani Gardens." },
@@ -135,7 +86,7 @@ export function Itinerary() {
   );
 }
 
-/** 04: the money. A till receipt that prints line by line; every line is permanent. */
+/** 03: the money. A till receipt that prints line by line; every line is permanent. */
 export function Receipt() {
   const rule = <hr className="border-t-2 border-dashed border-border" />;
   return (
