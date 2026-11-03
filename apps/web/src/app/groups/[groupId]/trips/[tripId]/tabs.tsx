@@ -14,7 +14,7 @@ export type TripTab = (typeof TRIP_TABS)[number]["id"];
 export function resolveTab(requested: string | string[] | undefined, status: TripStatus): TripTab {
   const found = TRIP_TABS.find((t) => t.id === requested);
   if (found) return found.id;
-  return status === "confirmed" || status === "funding" ? "money" : "plan";
+  return status === "planning" || status === "funding" ? "money" : "plan";
 }
 
 // Plain links (each tab is its own URL, so back, reload and shared links land on the same one),

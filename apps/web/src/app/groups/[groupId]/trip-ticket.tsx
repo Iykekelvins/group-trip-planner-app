@@ -5,12 +5,12 @@ import { Stamp } from "@/components/stamp";
 import { formatDateRange } from "@/lib/format";
 import { TRIP_STATUS } from "@/lib/trip-status";
 
-// A trip in the group's list: where and when (firm once confirmed, rough while it's an idea),
+// A trip in the group's list: where and when (if the dates are fixed yet),
 // stamped with where it is in its life; who organises it on the stub below the tear.
 // The whole ticket opens the trip; it lifts a little on hover.
 export function TripTicket({ groupId, trip, myId }: { groupId: string; trip: TripSummary; myId: string }) {
   const status = TRIP_STATUS[trip.status];
-  const when = trip.startsOn && trip.endsOn ? formatDateRange(trip.startsOn, trip.endsOn) : trip.roughDates;
+  const when = trip.startsOn && trip.endsOn ? formatDateRange(trip.startsOn, trip.endsOn) : null;
 
   return (
     <Link
@@ -38,7 +38,7 @@ export function TripTicket({ groupId, trip, myId }: { groupId: string; trip: Tri
               <dt>
                 <CalendarDays size={16} className="text-muted" aria-label="When" />
               </dt>
-              <dd className={when ? "" : "text-muted"}>{when ?? "Dates to be decided"}</dd>
+              <dd className={when ? "" : "text-muted"}>{when ?? "Dates not fixed yet"}</dd>
             </div>
           </dl>
         </div>

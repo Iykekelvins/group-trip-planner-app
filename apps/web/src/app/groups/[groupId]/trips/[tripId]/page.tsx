@@ -19,8 +19,8 @@ import { apiAsUser, currentUser } from "@/lib/auth";
 import { formatDateRange, formatNaira } from "@/lib/format";
 import { TRIP_STATUS } from "@/lib/trip-status";
 import { Budget } from "./budget";
-import { ConfirmForm } from "./confirm-form";
 import { Deadlines } from "./deadlines";
+import { DetailsForm } from "./details-form";
 import { FundingReadiness } from "./funding-readiness";
 import { GoingForm } from "./going-form";
 import { Itinerary } from "./itinerary";
@@ -33,9 +33,9 @@ import { resolveTab, type TripTab, TripTabs } from "./tabs";
 
 export const metadata: Metadata = { title: "Trip" };
 
-// One trip. Until it's confirmed (an idea): the organiser's form for where, when and who's going,
-// as the group agreed in their chat. Once it's confirmed, three tabs: the day-by-day plan; the
-// money (budget, who pays what and by when, then funding and spending); and who's going.
+// One trip, as the group agreed it in their chat, in three tabs: the day-by-day plan; the money
+// (budget, who pays what and by when, then funding and spending); and who's going. While it's being
+// planned, the organiser can change its details and who's going, under the ticket.
 export default function TripPage({ params, searchParams }: PageProps<"/groups/[groupId]/trips/[tripId]">) {
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6 md:py-12">
@@ -67,46 +67,37 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
 
   const trip = res.data;
   const status = TRIP_STATUS[trip.status];
-  const deciding = trip.status === "idea";
-  const when = trip.startsOn && trip.endsOn ? formatDateRange(trip.startsOn, trip.endsOn) : trip.roughDates;
+  const when = trip.startsOn && trip.endsOn ? formatDateRange(trip.startsOn, trip.endsOn) : null;
 
-  // Only the organiser picks who's going (when confirming, and after until funding starts), so
-  // only they need the group's member list.
-  const canConfirm = trip.isOrganiser && deciding;
-  const canChangeGoing = trip.isOrganiser && trip.status === "confirmed";
-  // The funding plan needs firm dates and people, so it exists from confirmation on.
-  // Progress exists once funding has started (a trip cancelled before then has none).
-  const funding = !deciding && trip.status !== "confirmed";
+  // The organiser shapes the plan (details, who's going, budget, split, deadlines) until funding
+  // starts. Only they pick who's going, so only they need the group's member list.
+  const canPlan = trip.isOrganiser && trip.status === "planning";
+  // Progress exists once funding has started (a trip cancelled before then has none: its request
+  // just fails, and the money sections stay hidden).
+  const funding = trip.status !== "planning";
   // Spends are recorded while the trip holds money, by the group's organisers (the API's rule).
   const spendable = trip.status === "funding" || trip.status === "funded" || trip.status === "ongoing";
   const [groupRes, planRes, progressRes, spendsRes, itineraryRes, refundsRes] = await Promise.all([
-    canConfirm || canChangeGoing || funding ? apiAsUser<GroupDetail>(`/groups/${encodeURIComponent(trip.groupId)}`) : null,
-    deciding ? null : apiAsUser<FundingPlan>(`${path}/funding`),
+    canPlan || funding ? apiAsUser<GroupDetail>(`/groups/${encodeURIComponent(trip.groupId)}`) : null,
+    apiAsUser<FundingPlan>(`${path}/funding`),
     funding ? apiAsUser<FundingProgress>(`${path}/funding/progress`) : null,
     funding ? apiAsUser<Spend[]>(`${path}/spending`) : null,
-    // The plan needs the trip's dates, so it exists from confirmation on.
-    deciding ? null : apiAsUser<ItineraryItem[]>(`${path}/itinerary`),
+    apiAsUser<ItineraryItem[]>(`${path}/itinerary`),
     funding ? apiAsUser<Refund[]>(`${path}/refunds`) : null,
   ]);
   const members = groupRes?.ok ? groupRes.data.members : [];
   const isGroupOrganiser = groupRes?.ok === true && groupRes.data.myRole === "admin";
   const canRecordSpend = spendable && isGroupOrganiser;
-  // The organiser's one-way moves from here (confirming and starting funding have their own forms
-  // above). Cancelling waits while the trip holds money: refunds come later.
-  // The organiser and the people going edit the plan, until the trip's over (the API's rule).
+  // The organiser's one-way moves from here (starting funding has its own form below).
+  // Cancelling waits while the trip holds money: refunds come later.
+  // The organiser and the people going edit the day-by-day plan, until the trip's over (the API's rule).
   const canEditPlan =
-    ["confirmed", "funding", "funded", "ongoing"].includes(trip.status) &&
+    ["planning", "funding", "funded", "ongoing"].includes(trip.status) &&
     (trip.isOrganiser || trip.participants.some((p) => p.id === me.id));
   const moves = trip.isOrganiser ? availableTransitions(trip.status, "organiser") : [];
   const held = progressRes?.ok ? progressRes.data.pot.held : 0;
-  // Once confirmed (it has dates), the page splits into tabs: plan, money, people. While it's being
-  // decided, or if it was cancelled before that, it's short enough to stay one page.
-  const tabbed = !deciding && trip.startsOn !== null;
   const tab = resolveTab(requestedTab, trip.status);
-  const show = (section: TripTab) => !tabbed || tab === section;
-
-  // The idea's rough destination, if it had one, as a starting point.
-  const prefill = { destination: trip.destination ?? "", startsOn: "", endsOn: "" };
+  const show = (section: TripTab) => tab === section;
 
   return (
     <>
@@ -136,16 +127,16 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
             <dl className="grid grid-cols-2 gap-4 border-t-2 border-dashed border-border pt-4 sm:grid-cols-3">
               <div>
                 <dt className="font-mono text-[0.7rem] tracking-widest text-muted uppercase">Where</dt>
-                <dd className="font-semibold wrap-anywhere">{trip.destination ?? "To be decided"}</dd>
+                <dd className="font-semibold wrap-anywhere">{trip.destination ?? "Not set"}</dd>
               </div>
               <div>
                 <dt className="font-mono text-[0.7rem] tracking-widest text-muted uppercase">When</dt>
-                <dd className="font-semibold">{when ?? "To be decided"}</dd>
+                <dd className={when ? "font-semibold" : "font-semibold text-muted"}>{when ?? "Not fixed yet"}</dd>
               </div>
               <div>
-                <dt className="font-mono text-[0.7rem] tracking-widest text-muted uppercase">Rough cost each</dt>
-                <dd className="font-mono font-bold">
-                  {trip.estimatedCostPerPerson === null ? "Not set" : formatNaira(trip.estimatedCostPerPerson)}
+                <dt className="font-mono text-[0.7rem] tracking-widest text-muted uppercase">Going</dt>
+                <dd className="font-semibold">
+                  {trip.participants.length} {trip.participants.length === 1 ? "person" : "people"}
                 </dd>
               </div>
             </dl>
@@ -155,6 +146,17 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
           </p>
         </div>
       </header>
+
+      {canPlan && (
+        <DetailsForm
+          // A fresh (closed) form once the details change.
+          key={`${trip.title}|${trip.destination}|${trip.startsOn}|${trip.endsOn}`}
+          groupId={trip.groupId}
+          tripId={trip.id}
+          current={{ title: trip.title, destination: trip.destination ?? "", startsOn: trip.startsOn ?? "", endsOn: trip.endsOn ?? "" }}
+          open={trip.startsOn === null}
+        />
+      )}
 
       {(moves.includes("ongoing") || moves.includes("completed")) && (
         <section aria-labelledby="stage-heading" className="flex flex-col gap-3 rounded-3xl border-2 border-primary bg-surface p-5 sm:p-6">
@@ -188,7 +190,7 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
         </section>
       )}
 
-      {tabbed && <TripTabs href={`/groups/${trip.groupId}/trips/${trip.id}`} current={tab} />}
+      <TripTabs href={`/groups/${trip.groupId}/trips/${trip.id}`} current={tab} />
 
       {show("money") && progressRes?.ok && (
         <Progress
@@ -216,25 +218,6 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
         />
       )}
 
-      {deciding && (
-        <section aria-labelledby="decide-heading" className="flex flex-col gap-5">
-          <div className="flex flex-col gap-2">
-            <h2 id="decide-heading" className="font-display text-3xl font-semibold tracking-tight [font-variation-settings:'SOFT'_100]">
-              Not confirmed yet
-            </h2>
-            <p className="max-w-2xl text-muted">
-              {trip.isOrganiser
-                ? "Once the group has agreed where, when and who's going, confirm it here. Then you can plan the money."
-                : `Once ${trip.organiser.name} confirms where, when and who's going, the plan and the money come next.`}
-            </p>
-          </div>
-
-          {canConfirm && members.length > 0 && (
-            <ConfirmForm groupId={trip.groupId} tripId={trip.id} prefill={prefill} members={members} myId={trip.organiser.id} />
-          )}
-        </section>
-      )}
-
       {show("money") && refundsRes?.ok && progressRes?.ok && (
         <Refunds
           refunds={refundsRes.data}
@@ -254,11 +237,12 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
         />
       )}
 
-      {show("people") && trip.participants.length > 0 && (
+      {show("people") && (
         <section aria-labelledby="going-heading" className="flex flex-col gap-3">
           <h2 id="going-heading" className="font-display text-3xl font-semibold tracking-tight [font-variation-settings:'SOFT'_100]">
             Who&apos;s going
           </h2>
+          {trip.participants.length === 0 && <p className="text-muted">Nobody yet.</p>}
           <ul className="flex flex-wrap gap-2">
             {trip.participants.map((p) => (
               <li key={p.id} className="rounded-full bg-primary-soft px-4 py-1.5 font-semibold text-on-primary-soft">
@@ -266,7 +250,7 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
               </li>
             ))}
           </ul>
-          {canChangeGoing && members.length > 0 && (
+          {canPlan && members.length > 0 && (
             <GoingForm
               // A fresh (closed) form once the list changes.
               key={trip.participants.map((p) => p.id).join(",")}
@@ -277,6 +261,19 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
               myId={trip.organiser.id}
             />
           )}
+        </section>
+      )}
+
+      {show("plan") && trip.startsOn === null && (
+        <section aria-labelledby="plan-heading" className="flex flex-col gap-2">
+          <h2 id="plan-heading" className="font-display text-3xl font-semibold tracking-tight [font-variation-settings:'SOFT'_100]">
+            The plan
+          </h2>
+          <p className="max-w-2xl text-muted">
+            {trip.isOrganiser
+              ? "Once the dates are fixed, add them above and everyone going can plan the days here."
+              : `Once ${trip.organiser.name} adds the dates, everyone going can plan the days here.`}
+          </p>
         </section>
       )}
 
@@ -303,7 +300,7 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
           tripId={trip.id}
           plan={planRes.data}
           people={trip.participants}
-          canEdit={canChangeGoing}
+          canEdit={canPlan}
           myId={me.id}
         />
       )}
@@ -316,12 +313,12 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
           tripId={trip.id}
           plan={planRes.data}
           tripStartsOn={trip.startsOn ?? ""}
-          canEdit={canChangeGoing}
+          canEdit={canPlan}
           myId={me.id}
         />
       )}
 
-      {show("money") && planRes?.ok && canChangeGoing && <FundingReadiness groupId={trip.groupId} tripId={trip.id} plan={planRes.data} />}
+      {show("money") && planRes?.ok && canPlan && <FundingReadiness groupId={trip.groupId} tripId={trip.id} plan={planRes.data} />}
 
       {moves.includes("cancelled") && (
         <div className="border-t-2 border-dashed border-border pt-6">

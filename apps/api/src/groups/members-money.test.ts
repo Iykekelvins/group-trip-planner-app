@@ -7,7 +7,7 @@ import { groups, trips } from "../db/schema.js";
 import { createGroup } from "../test/groups.js";
 import { payFor } from "../test/payments.js";
 import { startTestApp } from "../test/start-test-app.js";
-import { createFundingTrip } from "../test/trips.js";
+import { createFundingTrip, newTrip } from "../test/trips.js";
 
 let app: INestApplication;
 let baseUrl: string;
@@ -55,14 +55,14 @@ describe("money ties people to their group", () => {
 
   it("stops the organiser of a trip that isn't over from leaving", async () => {
     const { group, admin: ada, members: [bola] } = await createGroup({ baseUrl, db }, "Bola");
-    const { body: trip } = await bola!.post<TripDetail>(`/groups/${group.id}/trips`, { title: "Bola's idea" });
+    const { trip } = await newTrip(bola!, group.id);
 
     const res = await bola!.del(`/groups/${group.id}/members/me`);
     expect(res.status).toBe(409);
     expect(res.body).toMatchObject({ error: "organises_trip" });
     expect((await ada.del(`/groups/${group.id}/members/${bola!.user.id}`)).status).toBe(409);
 
-    // Cancelling the idea frees them.
+    // Cancelling the trip frees them.
     await bola!.post(`/groups/${group.id}/trips/${trip.id}/status`, { to: "cancelled" });
     expect((await bola!.del(`/groups/${group.id}/members/me`)).status).toBe(204);
   });
@@ -71,14 +71,14 @@ describe("money ties people to their group", () => {
 describe("leaving a trip that's still being planned", () => {
   it("takes you off its list of who's going", async () => {
     const { group, admin: ada, members: [bola] } = await createGroup({ baseUrl, db }, "Bola");
-    const { body: trip } = await ada.post<TripDetail>(`/groups/${group.id}/trips`, { title: "Easter" });
-    const base = `/groups/${group.id}/trips/${trip.id}`;
-    await ada.post(`${base}/confirm`, {
+    const { body: trip } = await ada.post<TripDetail>(`/groups/${group.id}/trips`, {
+      title: "Easter",
       destination: "Zanzibar",
       startsOn: "2027-04-02",
       endsOn: "2027-04-06",
       participantIds: [ada.user.id, bola!.user.id],
     });
+    const base = `/groups/${group.id}/trips/${trip.id}`;
 
     expect((await bola!.del(`/groups/${group.id}/members/me`)).status).toBe(204);
     expect((await ada.get<TripDetail>(base)).body.participants.map((p) => p.name)).toEqual(["Ada"]);

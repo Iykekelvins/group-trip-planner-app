@@ -20,8 +20,8 @@ import { DB } from "../db/db.module.js";
 import { itineraryItems, tripParticipants, trips } from "../db/schema.js";
 import { TripsService } from "./trips.service.js";
 
-// The trip has dates, and hasn't finished or been cancelled.
-const EDITABLE: readonly TripStatus[] = ["confirmed", "funding", "funded", "ongoing"];
+// The trip hasn't finished or been cancelled (it also needs dates: checked below).
+const EDITABLE: readonly TripStatus[] = ["planning", "funding", "funded", "ongoing"];
 
 const itemNotFound = () =>
   new NotFoundException({ error: "not_found", message: "Itinerary item not found" } satisfies ApiError);
@@ -115,7 +115,7 @@ export class ItineraryService {
     if (!EDITABLE.includes(trip.status)) {
       throw new ConflictException({
         error: "itinerary_closed",
-        message: "The itinerary can be edited from when the trip is confirmed until it's over",
+        message: "The itinerary can't be changed once the trip is over or cancelled",
       } satisfies ApiError);
     }
 
@@ -123,7 +123,10 @@ export class ItineraryService {
       .select({ startsOn: trips.startsOn, endsOn: trips.endsOn })
       .from(trips)
       .where(eq(trips.id, tripId));
-    return { startsOn: dates!.startsOn!, endsOn: dates!.endsOn! };
+    if (!dates?.startsOn || !dates.endsOn) {
+      throw new ConflictException({ error: "no_dates", message: "Set the trip's dates first" } satisfies ApiError);
+    }
+    return { startsOn: dates.startsOn, endsOn: dates.endsOn };
   }
 }
 

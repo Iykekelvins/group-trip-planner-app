@@ -142,6 +142,8 @@ export type FundingProblem =
   | { code: "custom_split_mismatch"; difference: Kobo }
   // Custom amounts don't cover exactly the people going (someone joined or dropped out).
   | { code: "custom_split_outdated" }
+  // The trip's dates aren't fixed yet: deadlines have to fall before the first day.
+  | { code: "no_dates" }
   | { code: "no_milestones" }
   | { code: "milestone_in_past"; milestoneId: string }
   | { code: "milestone_after_trip_start"; milestoneId: string };
@@ -169,7 +171,7 @@ export type FundingPlanInput = {
   splitType: SplitType;
   customShares: readonly Share[];
   milestones: readonly PlannedMilestone[];
-  tripStartsOn: string;
+  tripStartsOn: string | null; // null: dates not fixed yet
   // The current date where the group lives ("2026-10-08"), passed in so this stays pure.
   today: string;
 };
@@ -202,10 +204,11 @@ export function planFunding(input: FundingPlanInput): FundingPlan {
   }
 
   const milestonesValid = input.milestones.length > 0 && checkMilestones(input.milestones) === null;
+  if (input.tripStartsOn === null) problems.push({ code: "no_dates" });
   if (input.milestones.length === 0) problems.push({ code: "no_milestones" });
   for (const m of input.milestones) {
     if (m.dueOn < input.today) problems.push({ code: "milestone_in_past", milestoneId: m.id });
-    if (m.dueOn > input.tripStartsOn) problems.push({ code: "milestone_after_trip_start", milestoneId: m.id });
+    if (input.tripStartsOn !== null && m.dueOn > input.tripStartsOn) problems.push({ code: "milestone_after_trip_start", milestoneId: m.id });
   }
 
   const names = new Map(people.map((p) => [p.userId, p.name]));

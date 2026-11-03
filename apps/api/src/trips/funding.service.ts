@@ -26,18 +26,16 @@ import {
   users,
 } from "../db/schema.js";
 import { towardShare } from "../money/toward-share.js";
-import { TripsService } from "./trips.service.js";
+import { TripsService, tripNotFound } from "./trips.service.js";
 
 // Deadlines are calendar days where the group lives. One time zone for the whole app in v1.
 export const GROUP_TIME_ZONE = "Africa/Lagos";
 
-const PLANNING: readonly TripStatus[] = ["idea", "confirmed"];
+const PLANNING: readonly TripStatus[] = ["planning"];
 
-const notConfirmed = () =>
-  new ConflictException({
-    error: "not_confirmed",
-    message: "The funding plan is available once the trip is confirmed",
-  } satisfies ApiError);
+// A trip cancelled while it was still being planned: it never had a funding plan to show.
+const neverFunded = () =>
+  new ConflictException({ error: "not_funding", message: "Funding never started for this trip" } satisfies ApiError);
 
 @Injectable()
 export class FundingService {
@@ -46,9 +44,9 @@ export class FundingService {
     private readonly trips: TripsService,
   ) {}
 
-  // The split needs the people going, so it can only be set once the trip is confirmed.
+  // How the budget is divided among the people going. Until funding starts.
   async setSplit(groupId: string, tripId: string, userId: string, input: UpdateSplit): Promise<FundingPlan> {
-    await this.trips.planningChange(groupId, tripId, userId, ["confirmed"], async (tx) => {
+    await this.trips.planningChange(groupId, tripId, userId, PLANNING, async (tx) => {
       await tx.delete(tripCustomShares).where(eq(tripCustomShares.tripId, tripId));
 
       if (input.type === "custom") {
@@ -90,7 +88,7 @@ export class FundingService {
   // planning edit, and the plan is worked out from inside this transaction, so what gets checked
   // is exactly what gets frozen: no budget edit can slip in between.
   async startFunding(groupId: string, tripId: string, userId: string): Promise<FundingPlan> {
-    await this.trips.planningChange(groupId, tripId, userId, ["confirmed"], async (tx) => {
+    await this.trips.planningChange(groupId, tripId, userId, PLANNING, async (tx) => {
       const plan = planFunding(await this.loadInputs(tx, tripId));
       if (plan.problems.length > 0) {
         throw new ConflictException({
@@ -151,7 +149,7 @@ export class FundingService {
         .where(eq(ledgerEntries.tripId, tripId)),
     ]);
     // A cancelled trip that never reached funding has nothing to show.
-    if (shares.length === 0) throw notConfirmed();
+    if (shares.length === 0) throw neverFunded();
 
     // sum() over bigint comes back as a string; trip amounts always fit a JS number exactly.
     const people = paid.filter((p) => p.userId);
@@ -181,7 +179,7 @@ export class FundingService {
       this.loadMilestones(this.db, tripId),
     ]);
     // A cancelled trip that never reached funding has no frozen shares and no plan to show.
-    if (shares.length === 0) throw notConfirmed();
+    if (shares.length === 0) throw neverFunded();
 
     return {
       total: shares.reduce((sum, s) => sum + s.amount, 0),
@@ -203,7 +201,7 @@ export class FundingService {
       .select({ startsOn: trips.startsOn, splitType: trips.splitType })
       .from(trips)
       .where(eq(trips.id, tripId));
-    if (!trip?.startsOn) throw notConfirmed();
+    if (!trip) throw tripNotFound();
     const items = await q
       .select({ amount: tripBudgetItems.amount })
       .from(tripBudgetItems)

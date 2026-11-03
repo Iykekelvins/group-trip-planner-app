@@ -146,21 +146,20 @@ export const trips = pgTable(
     groupId: uuid("group_id")
       .notNull()
       .references(() => groups.id, { onDelete: "cascade" }),
-    // Whoever posted the idea. "restrict": an organiser's account can't vanish from under a trip
+    // Whoever created the trip. "restrict": an organiser's account can't vanish from under a trip
     // that may later hold money.
     organiserId: uuid("organiser_id")
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
     title: text("title").notNull(),
     description: text("description"),
-    status: tripStatus("status").notNull().default("idea"),
+    status: tripStatus("status").notNull().default("planning"),
+    // Nullable only for trips from before it was required.
     destination: text("destination"),
-    roughDates: text("rough_dates"),
     // Calendar dates, not timestamps: "1-5 December" is the same days in every time zone.
+    // Both or neither: null while the dates aren't fixed yet.
     startsOn: date("starts_on", { mode: "string" }),
     endsOn: date("ends_on", { mode: "string" }),
-    // Kobo. bigint: Postgres integer tops out around ₦21m in kobo, too small for trip totals.
-    estimatedCostPerPerson: bigint("estimated_cost_per_person", { mode: "number" }),
     // How the budget is divided among the people going. Custom amounts live in trip_custom_shares.
     splitType: splitType("split_type").notNull().default("equal"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -168,11 +167,11 @@ export const trips = pgTable(
   (t) => [
     index("trips_group_idx").on(t.groupId),
     check("trips_dates_in_order", sql`${t.endsOn} >= ${t.startsOn}`),
-    check("trips_cost_not_negative", sql`${t.estimatedCostPerPerson} >= 0`),
+    check("trips_dates_both_or_neither", sql`(${t.startsOn} is null) = (${t.endsOn} is null)`),
   ],
 );
 
-// Who's going on a confirmed trip. Must be group members (checked when confirming).
+// Who's going on a trip. Must be group members (checked when it's created or changed).
 export const tripParticipants = pgTable(
   "trip_participants",
   {
@@ -188,7 +187,7 @@ export const tripParticipants = pgTable(
   (t) => [primaryKey({ columns: [t.tripId, t.userId] }), index("trip_participants_user_idx").on(t.userId)],
 );
 
-// The day-by-day plan for a confirmed trip.
+// The day-by-day plan for a trip, once it has dates.
 export const itineraryItems = pgTable(
   "itinerary_items",
   {

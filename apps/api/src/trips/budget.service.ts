@@ -8,7 +8,7 @@ import { tripBudgetItems } from "../db/schema.js";
 import { TripsService } from "./trips.service.js";
 
 // The budget can change while the trip is being planned; it locks when funding starts.
-const PLANNING: readonly TripStatus[] = ["idea", "confirmed"];
+const PLANNING: readonly TripStatus[] = ["planning"];
 
 const itemNotFound = () =>
   new NotFoundException({ error: "not_found", message: "Budget item not found" } satisfies ApiError);

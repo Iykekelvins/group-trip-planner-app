@@ -3,6 +3,7 @@ import { type ApiError, type FundingPlan, type TripDetail, todayIn } from "@trip
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../db/client.js";
 import { createGroup } from "../test/groups.js";
+import { newTrip } from "../test/trips.js";
 import { startTestApp } from "../test/start-test-app.js";
 import { GROUP_TIME_ZONE } from "./funding.service.js";
 
@@ -24,14 +25,14 @@ const inDays = (n: number) => todayIn(GROUP_TIME_ZONE, new Date(Date.now() + n *
 // Confirmed trip starting in 90 days; Ada organises, Ada, Bola and Chidi go; ₦250,000 budget.
 async function plannedTrip() {
   const { group, admin: ada, members: [bola, chidi] } = await createGroup({ baseUrl, db }, "Bola", "Chidi");
-  const { body: trip } = await ada.post<TripDetail>(`/groups/${group.id}/trips`, { title: "Easter" });
-  const base = `/groups/${group.id}/trips/${trip.id}`;
-  await ada.post(`${base}/confirm`, {
+  const { body: trip } = await ada.post<TripDetail>(`/groups/${group.id}/trips`, {
+    title: "Easter",
     destination: "Zanzibar",
     startsOn: inDays(90),
     endsOn: inDays(95),
     participantIds: [ada.user.id, bola!.user.id, chidi!.user.id],
   });
+  const base = `/groups/${group.id}/trips/${trip.id}`;
   await ada.post(`${base}/budget`, { category: "accommodation", label: "Villa", amount: 25_000_000 });
   return { ada, bola: bola!, chidi: chidi!, base, funding: `${base}/funding` };
 }
@@ -72,12 +73,12 @@ describe("the funding plan", () => {
     expect((await chidi.get(funding)).status).toBe(200);
   });
 
-  it("isn't available before the trip is confirmed", async () => {
+  it("can be drafted before the dates are fixed, but isn't ready", async () => {
     const { group, admin } = await createGroup({ baseUrl, db });
-    const { body: idea } = await admin.post<TripDetail>(`/groups/${group.id}/trips`, { title: "Someday" });
-    const res = await admin.get(`/groups/${group.id}/trips/${idea.id}/funding`);
-    expect(res.status).toBe(409);
-    expect(res.body).toMatchObject({ error: "not_confirmed" });
+    const { base } = await newTrip(admin, group.id, { startsOn: undefined, endsOn: undefined });
+    const res = await admin.get<FundingPlan>(`${base}/funding`);
+    expect(res.status).toBe(200);
+    expect(res.body.problems.map((p) => p.code)).toContain("no_dates");
   });
 
   it("follows budget changes live", async () => {

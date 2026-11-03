@@ -232,6 +232,13 @@ describe("planFunding", () => {
     expect(plan.problems.map((p) => p.code)).toEqual(["no_budget", "no_participants", "no_milestones"]);
   });
 
+  it("needs the trip's dates", () => {
+    const plan = planFunding({ ...base, tripStartsOn: null });
+    expect(plan.problems).toEqual([{ code: "no_dates" }]);
+    // Shares are still worked out: only starting funding waits for the dates.
+    expect(plan.shares.length).toBeGreaterThan(0);
+  });
+
   it("wants milestones between today and the trip's start", () => {
     const plan = planFunding({ ...base, today: "2026-11-15", tripStartsOn: "2026-11-30" });
     expect(plan.problems).toEqual([

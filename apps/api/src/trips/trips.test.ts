@@ -6,6 +6,7 @@ import type { Db } from "../db/client.js";
 import { createUser } from "../test/client.js";
 import { createGroup } from "../test/groups.js";
 import { startTestApp } from "../test/start-test-app.js";
+import { newTrip } from "../test/trips.js";
 
 let app: INestApplication;
 let baseUrl: string;
@@ -20,23 +21,20 @@ afterAll(async () => {
 });
 
 describe("POST /groups/:groupId/trips", () => {
-  it("lets any member post an idea, and makes them its organiser", async () => {
+  it("lets any member create a trip, and makes them its organiser", async () => {
     const { group, members: [bola] } = await createGroup({ baseUrl, db }, "Bola");
 
     const res = await bola!.post<TripDetail>(`/groups/${group.id}/trips`, {
       title: "  Zanzibar Easter  ",
       destination: "Zanzibar",
-      roughDates: "Easter weekend",
-      estimatedCostPerPerson: 45_000_000, // ₦450,000 in kobo
+      participantIds: [bola!.user.id],
     });
 
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({
       title: "Zanzibar Easter",
-      status: "idea",
+      status: "planning",
       destination: "Zanzibar",
-      roughDates: "Easter weekend",
-      estimatedCostPerPerson: 45_000_000,
       startsOn: null,
       endsOn: null,
       organiser: { id: bola!.user.id, name: "Bola" },
@@ -47,15 +45,16 @@ describe("POST /groups/:groupId/trips", () => {
 
   it("validates the input", async () => {
     const { group, admin } = await createGroup({ baseUrl, db });
-    const res = await admin.post(`/groups/${group.id}/trips`, { title: "", estimatedCostPerPerson: 10.5 });
+    const res = await admin.post(`/groups/${group.id}/trips`, { title: "", participantIds: [] });
     expect(res.status).toBe(400);
-    expect(Object.keys((res.body as { issues: object }).issues).sort()).toEqual(["estimatedCostPerPerson", "title"]);
+    expect(Object.keys((res.body as { issues: object }).issues).sort()).toEqual(["destination", "participantIds", "title"]);
   });
 
   it("is members only", async () => {
     const { group } = await createGroup({ baseUrl, db });
     const outsider = await createUser({ baseUrl, db }, "Outsider");
-    expect((await outsider.post(`/groups/${group.id}/trips`, { title: "Sneaky" })).status).toBe(404);
+    const res = await outsider.post(`/groups/${group.id}/trips`, { title: "Sneaky", destination: "x", participantIds: [outsider.user.id] });
+    expect(res.status).toBe(404);
   });
 });
 
@@ -63,21 +62,21 @@ describe("GET /groups/:groupId/trips", () => {
   it("lists the group's trips, newest first, and only that group's", async () => {
     const { group, admin } = await createGroup({ baseUrl, db });
     const other = await createGroup({ baseUrl, db });
-    await admin.post(`/groups/${group.id}/trips`, { title: "First" });
-    await admin.post(`/groups/${group.id}/trips`, { title: "Second", roughDates: "Sometime in December" });
-    await other.admin.post(`/groups/${other.group.id}/trips`, { title: "Someone else's" });
+    await newTrip(admin, group.id, { title: "First", startsOn: undefined, endsOn: undefined });
+    await newTrip(admin, group.id, { title: "Second" });
+    await newTrip(other.admin, other.group.id, { title: "Someone else's" });
 
     const res = await admin.get<TripSummary[]>(`/groups/${group.id}/trips`);
     expect(res.body.map((t) => t.title)).toEqual(["Second", "First"]);
-    // An idea's rough timing is in the list, for its card.
-    expect(res.body.map((t) => t.roughDates)).toEqual(["Sometime in December", null]);
+    // The dates are in the list, for each card.
+    expect(res.body.map((t) => t.startsOn)).toEqual(["2027-04-02", null]);
   });
 });
 
 describe("GET /groups/:groupId/trips/:tripId", () => {
   it("shows the trip to any member, flagging whether they organise it", async () => {
     const { group, admin, members: [bola] } = await createGroup({ baseUrl, db }, "Bola");
-    const { body: trip } = await admin.post<TripDetail>(`/groups/${group.id}/trips`, { title: "Obudu" });
+    const { trip } = await newTrip(admin, group.id, { title: "Obudu" });
 
     const res = await bola!.get<TripDetail>(`/groups/${group.id}/trips/${trip.id}`);
     expect(res.status).toBe(200);
@@ -87,7 +86,7 @@ describe("GET /groups/:groupId/trips/:tripId", () => {
   it("can't be read through another group's URL (IDOR)", async () => {
     const a = await createGroup({ baseUrl, db });
     const b = await createGroup({ baseUrl, db });
-    const { body: tripInB } = await b.admin.post<TripDetail>(`/groups/${b.group.id}/trips`, { title: "B's trip" });
+    const { trip: tripInB } = await newTrip(b.admin, b.group.id);
 
     // A's admin is only in group A, so they pass the membership guard for A's URL,
     // then ask for B's trip through it.

@@ -2,7 +2,6 @@
 
 import {
   type Contribution,
-  confirmTripSchema,
   createBudgetItemSchema,
   createItineraryItemSchema,
   recordRefundSchema,
@@ -12,6 +11,7 @@ import {
   updateMilestonesSchema,
   updateParticipantsSchema,
   updateSplitSchema,
+  updateTripSchema,
 } from "@trip/shared";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
@@ -22,9 +22,9 @@ import { among, refusal } from "@/lib/refusal";
 import type {
   ActionResult,
   BudgetItemState,
-  ConfirmState,
   DeadlineRow,
   DeadlinesState,
+  DetailsState,
   GoingState,
   ItineraryState,
   PayState,
@@ -32,6 +32,7 @@ import type {
   SpendState,
   SplitState,
 } from "./states";
+import { readTripFields, tripFieldsBody } from "../../trip-fields";
 
 // The API decides who may do what, and when. These actions pass its explanation back to show
 // when it says no.
@@ -48,27 +49,22 @@ export async function moveTrip(groupId: string, tripId: string, to: TripStatus):
   return {};
 }
 
-// The organiser locks in the final destination, dates and who's going. On success the page
-// re-renders as a confirmed trip, so there's nothing to return.
-export async function confirmTrip(groupId: string, tripId: string, _prev: ConfirmState, form: FormData): Promise<ConfirmState> {
-  const values = {
-    destination: String(form.get("destination") ?? ""),
-    startsOn: String(form.get("startsOn") ?? ""),
-    endsOn: String(form.get("endsOn") ?? ""),
-    participantIds: form.getAll("participantIds").map(String), // one entry per ticked box
-  };
-  const parsed = confirmTripSchema.safeParse(values);
+// The organiser changes the name, where or when, until funding starts. On success the page
+// re-renders with the new details, so there's nothing to return.
+export async function updateDetails(groupId: string, tripId: string, _prev: DetailsState, form: FormData): Promise<DetailsState> {
+  const values = readTripFields(form);
+  const parsed = updateTripSchema.safeParse(tripFieldsBody(values));
   if (!parsed.success) return { values, issues: issuesByField(parsed.error.issues) };
 
-  const res = await apiAsUser(`${tripPath(groupId, tripId)}/confirm`, { method: "POST", body: parsed.data });
+  const res = await apiAsUser(tripPath(groupId, tripId), { method: "PUT", body: parsed.data });
   if (!res.ok) {
-    return { values, ...refusal(res.error, "The trip wasn't confirmed. Try again.", among("destination", "startsOn", "endsOn", "participantIds")) };
+    return { values, ...refusal(res.error, "That didn't save. Try again.", among("title", "destination", "startsOn", "endsOn")) };
   }
   refresh();
   return {};
 }
 
-// Someone drops out or joins after confirmation. The API allows it until funding starts, when
+// Someone drops out or joins. The API allows it until funding starts, when
 // everyone's share is frozen.
 export async function updateGoing(groupId: string, tripId: string, _prev: GoingState, form: FormData): Promise<GoingState> {
   const values = form.getAll("participantIds").map(String);

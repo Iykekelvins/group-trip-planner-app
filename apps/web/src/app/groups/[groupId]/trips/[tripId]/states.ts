@@ -1,13 +1,11 @@
+import type { TripFieldValues } from "../../trip-fields";
+
 // What the trip page's forms show after a submit. Lives outside actions.ts because a
 // "use server" file may only export async functions.
 
 export type ActionResult = { message?: string };
 
-export type ConfirmState = {
-  values?: { destination: string; startsOn: string; endsOn: string; participantIds: string[] };
-  message?: string;
-  issues?: Record<string, string[]>;
-};
+export type DetailsState = { values?: TripFieldValues; message?: string; issues?: Record<string, string[]> };
 
 export type GoingState = { values?: string[]; message?: string; issues?: Record<string, string[]> };
 

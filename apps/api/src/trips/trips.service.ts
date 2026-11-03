@@ -9,18 +9,18 @@ import {
 import {
   type ApiError,
   checkTransition,
-  type ConfirmTrip,
   type CreateTrip,
   type TripActor,
   type TripDetail,
   type TripStatus,
   type TripSummary,
+  type UpdateTrip,
 } from "@trip/shared";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db, Tx } from "../db/client.js";
 import { DB } from "../db/db.module.js";
-import { groupMembers, groups, ledgerEntries, tripParticipants, trips, users } from "../db/schema.js";
+import { groupMembers, groups, itineraryItems, ledgerEntries, tripParticipants, trips, users } from "../db/schema.js";
 import { nairaText } from "../money/naira-text.js";
 
 export const tripNotFound = () =>
@@ -33,7 +33,6 @@ const summaryColumns = {
   destination: trips.destination,
   startsOn: trips.startsOn,
   endsOn: trips.endsOn,
-  roughDates: trips.roughDates,
   createdAt: trips.createdAt,
   organiserId: users.id,
   organiserName: users.name,
@@ -86,10 +85,6 @@ export class TripsService {
     assertTransition(trip.status, to, trip.actor);
 
     // 2. Preconditions that depend on the trip's data.
-    if (to === "confirmed") {
-      // Confirming needs the chosen destination, dates and who's going: see confirm().
-      throw conflict("use_confirm", "Confirm a trip with the confirm action");
-    }
     if (to === "funding") {
       // Starting funding validates and freezes the plan: see FundingService.startFunding().
       throw conflict("use_start_funding", "Start funding with the start-funding action");
@@ -118,32 +113,6 @@ export class TripsService {
         .where(and(eq(trips.id, tripId), eq(trips.status, trip.status)))
         .returning({ id: trips.id });
       if (!updated) throw statusChanged();
-    });
-
-    return this.get(groupId, tripId, userId);
-  }
-
-  async confirm(groupId: string, tripId: string, userId: string, input: ConfirmTrip): Promise<TripDetail> {
-    const trip = await this.findInGroup(groupId, tripId, userId);
-    assertTransition(trip.status, "confirmed", trip.actor);
-    const { participantIds, ...final } = input;
-
-    await this.db.transaction(async (tx) => {
-      // FOR SHARE: "I'm relying on this group's membership; don't change it until I'm done."
-      // Membership changes take FOR UPDATE on this row, so they wait, and nobody can leave
-      // between our membership check and our insert.
-      await tx.select({ id: groups.id }).from(groups).where(eq(groups.id, groupId)).for("share");
-      await this.assertAllMembers(tx, groupId, participantIds);
-
-      // Compare-and-set inside the transaction: if the status moved on, nothing is saved at all.
-      const [updated] = await tx
-        .update(trips)
-        .set({ status: "confirmed", ...final })
-        .where(and(eq(trips.id, tripId), eq(trips.status, trip.status)))
-        .returning({ id: trips.id });
-      if (!updated) throw statusChanged();
-
-      await tx.insert(tripParticipants).values(participantIds.map((id) => ({ tripId, userId: id })));
     });
 
     return this.get(groupId, tripId, userId);
@@ -183,9 +152,31 @@ export class TripsService {
     });
   }
 
-  // Replaces who's going. Only while confirmed: once funding starts, shares are frozen from this list.
+  // Name, where and when, while planning. Funding freezes them: the deadlines hang off the dates.
+  async update(groupId: string, tripId: string, userId: string, input: UpdateTrip): Promise<TripDetail> {
+    const { startsOn = null, endsOn = null, ...rest } = input;
+    await this.planningChange(groupId, tripId, userId, ["planning"], async (tx) => {
+      // Days already planned have to fit the new dates (or go, if the dates are cleared), so
+      // nothing in the itinerary quietly ends up outside the trip.
+      const planned = await tx
+        .select({ day: itineraryItems.day })
+        .from(itineraryItems)
+        .where(eq(itineraryItems.tripId, tripId));
+      if (planned.some((p) => startsOn === null || endsOn === null || p.day < startsOn || p.day > endsOn)) {
+        throw new BadRequestException({
+          error: "validation",
+          message: "Some fields are invalid",
+          issues: { startsOn: ["Some planned days fall outside these dates. Move or remove them on the Plan tab first."] },
+        } satisfies ApiError);
+      }
+      await tx.update(trips).set({ ...rest, startsOn, endsOn }).where(eq(trips.id, tripId));
+    });
+    return this.get(groupId, tripId, userId);
+  }
+
+  // Replaces who's going. Only while planning: once funding starts, shares are frozen from this list.
   async updateParticipants(groupId: string, tripId: string, userId: string, participantIds: string[]): Promise<TripDetail> {
-    await this.planningChange(groupId, tripId, userId, ["confirmed"], async (tx) => {
+    await this.planningChange(groupId, tripId, userId, ["planning"], async (tx) => {
       await this.assertAllMembers(tx, groupId, participantIds);
       await tx.delete(tripParticipants).where(eq(tripParticipants.tripId, tripId));
       await tx.insert(tripParticipants).values(participantIds.map((id) => ({ tripId, userId: id })));
@@ -207,13 +198,23 @@ export class TripsService {
     }
   }
 
-  // Any member can post an idea; they become its organiser.
+  // Any member can create a trip the group has agreed on; they become its organiser.
   async create(groupId: string, userId: string, input: CreateTrip): Promise<TripDetail> {
-    const [trip] = await this.db
-      .insert(trips)
-      .values({ groupId, organiserId: userId, ...input })
-      .returning({ id: trips.id });
-    return this.get(groupId, trip!.id, userId);
+    const { participantIds, ...details } = input;
+    const tripId = await this.db.transaction(async (tx) => {
+      // FOR SHARE: "I'm relying on this group's membership; don't change it until I'm done."
+      // Membership changes take FOR UPDATE on this row, so they wait, and nobody can leave
+      // between our membership check and our insert.
+      await tx.select({ id: groups.id }).from(groups).where(eq(groups.id, groupId)).for("share");
+      await this.assertAllMembers(tx, groupId, participantIds);
+      const [trip] = await tx
+        .insert(trips)
+        .values({ groupId, organiserId: userId, ...details })
+        .returning({ id: trips.id });
+      await tx.insert(tripParticipants).values(participantIds.map((id) => ({ tripId: trip!.id, userId: id })));
+      return trip!.id;
+    });
+    return this.get(groupId, tripId, userId);
   }
 
   async listForGroup(groupId: string): Promise<TripSummary[]> {
@@ -233,7 +234,6 @@ export class TripsService {
         ...summaryColumns,
         groupId: trips.groupId,
         description: trips.description,
-        estimatedCostPerPerson: trips.estimatedCostPerPerson,
       })
       .from(trips)
       .innerJoin(users, eq(users.id, trips.organiserId))
@@ -249,12 +249,11 @@ export class TripsService {
       .where(eq(tripParticipants.tripId, tripId))
       .orderBy(asc(users.name));
 
-    const { groupId: tripGroupId, description, estimatedCostPerPerson, ...summary } = row;
+    const { groupId: tripGroupId, description, ...summary } = row;
     return {
       ...toSummary(summary),
       groupId: tripGroupId,
       description,
-      estimatedCostPerPerson,
       isOrganiser: row.organiserId === userId,
       participants,
     };

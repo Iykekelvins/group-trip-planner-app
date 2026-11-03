@@ -75,7 +75,7 @@ describe("starting a contribution", () => {
 
   it("only works while the trip is collecting", async () => {
     const { people: { Ada: ada }, tripId, base } = await fundingTrip();
-    await db.update(trips).set({ status: "confirmed" }).where(eq(trips.id, tripId));
+    await db.update(trips).set({ status: "planning" }).where(eq(trips.id, tripId));
     const res = await pay(ada!, base);
     expect(res.status).toBe(409);
     expect(res.body).toMatchObject({ error: "not_funding" });

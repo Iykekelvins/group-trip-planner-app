@@ -1,7 +1,23 @@
+import type { CreateTrip, TripDetail } from "@trip/shared";
 import type { Db } from "../db/client.js";
 import { fundingMilestones, trips, tripParticipants, tripShares } from "../db/schema.js";
 import type { TestUser } from "./client.js";
 import { createGroup } from "./groups.js";
+
+// A trip being planned, created through the API by `by`: Zanzibar, 2-6 April 2027, with only
+// them going unless `overrides` says otherwise (pass startsOn/endsOn: undefined for no dates).
+export async function newTrip(by: TestUser, groupId: string, overrides: Partial<CreateTrip> = {}) {
+  const res = await by.post<TripDetail>(`/groups/${groupId}/trips`, {
+    title: "Easter",
+    destination: "Zanzibar",
+    startsOn: "2027-04-02",
+    endsOn: "2027-04-06",
+    participantIds: [by.user.id],
+    ...overrides,
+  });
+  if (res.status !== 201) throw new Error(`Couldn't create the trip: ${res.status} ${JSON.stringify(res.body)}`);
+  return { trip: res.body, base: `/groups/${groupId}/trips/${res.body.id}` };
+}
 
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 

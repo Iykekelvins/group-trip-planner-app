@@ -7,6 +7,7 @@ import type { Db } from "../db/client.js";
 import { trips } from "../db/schema.js";
 import { createUser } from "../test/client.js";
 import { createGroup } from "../test/groups.js";
+import { newTrip } from "../test/trips.js";
 import { startTestApp } from "../test/start-test-app.js";
 
 let app: INestApplication;
@@ -21,17 +22,17 @@ afterAll(async () => {
   await app.close();
 });
 
-// A trip organised by Ada, confirmed with Ada and Bola going (Chidi is in the group, staying home).
-async function confirmedTrip() {
+// A trip organised by Ada, with Ada and Bola going (Chidi is in the group, staying home).
+async function plannedTrip() {
   const { group, admin: ada, members: [bola, chidi] } = await createGroup({ baseUrl, db }, "Bola", "Chidi");
-  const { body: trip } = await ada.post<TripDetail>(`/groups/${group.id}/trips`, { title: "Easter" });
-  const base = `/groups/${group.id}/trips/${trip.id}`;
-  await ada.post(`${base}/confirm`, {
+  const { body: trip } = await ada.post<TripDetail>(`/groups/${group.id}/trips`, {
+    title: "Easter",
     destination: "Zanzibar",
     startsOn: "2027-04-02",
     endsOn: "2027-04-06",
     participantIds: [ada.user.id, bola!.user.id],
   });
+  const base = `/groups/${group.id}/trips/${trip.id}`;
   return { tripId: trip.id, ada, bola: bola!, chidi: chidi!, base, budget: `${base}/budget` };
 }
 
@@ -39,7 +40,7 @@ const setStatus = (tripId: string, status: "funding") => db.update(trips).set({ 
 
 describe("the budget", () => {
   it("adds up its items into the funding target", async () => {
-    const { ada, budget } = await confirmedTrip();
+    const { ada, budget } = await plannedTrip();
     await ada.post(budget, { category: "accommodation", label: "Beach villa, 4 nights", amount: 60_000_000 });
     await ada.post(budget, { category: "transport", label: "Flights", amount: 85_000_000 });
 
@@ -52,12 +53,12 @@ describe("the budget", () => {
   });
 
   it("is zero with no items", async () => {
-    const { ada, budget } = await confirmedTrip();
+    const { ada, budget } = await plannedTrip();
     expect((await ada.get<Budget>(budget)).body).toEqual({ items: [], total: 0 });
   });
 
   it("can be seen by every member, but only the organiser edits it", async () => {
-    const { ada, bola, chidi, budget } = await confirmedTrip();
+    const { ada, bola, chidi, budget } = await plannedTrip();
     await ada.post(budget, { category: "food", label: "Groceries", amount: 5_000_000 });
 
     expect((await chidi.get<Budget>(budget)).body.total).toBe(5_000_000);
@@ -66,7 +67,7 @@ describe("the budget", () => {
   });
 
   it("only takes whole, positive kobo amounts and known categories", async () => {
-    const { ada, budget } = await confirmedTrip();
+    const { ada, budget } = await plannedTrip();
     for (const amount of [0, -100, 10.5, "5000"]) {
       expect((await ada.post(budget, { category: "food", label: "x", amount })).status).toBe(400);
     }
@@ -74,7 +75,7 @@ describe("the budget", () => {
   });
 
   it("can be updated and deleted, but not another trip's items", async () => {
-    const [mine, theirs] = await Promise.all([confirmedTrip(), confirmedTrip()]);
+    const [mine, theirs] = await Promise.all([plannedTrip(), plannedTrip()]);
     const { body: item } = await mine.ada.post<BudgetItem>(mine.budget, { category: "food", label: "Food", amount: 100 });
     const { body: theirItem } = await theirs.ada.post<BudgetItem>(theirs.budget, { category: "food", label: "x", amount: 1 });
 
@@ -87,15 +88,15 @@ describe("the budget", () => {
     expect((await mine.ada.get<Budget>(mine.budget)).body.total).toBe(0);
   });
 
-  it("can be drafted before the trip is confirmed", async () => {
+  it("can be drafted before the dates are fixed", async () => {
     const { group, admin } = await createGroup({ baseUrl, db });
-    const { body: idea } = await admin.post<TripDetail>(`/groups/${group.id}/trips`, { title: "Someday" });
-    const res = await admin.post(`/groups/${group.id}/trips/${idea.id}/budget`, { category: "other", label: "x", amount: 1 });
+    const { base } = await newTrip(admin, group.id, { startsOn: undefined, endsOn: undefined });
+    const res = await admin.post(`${base}/budget`, { category: "other", label: "x", amount: 1 });
     expect(res.status).toBe(201);
   });
 
   it("locks once funding starts", async () => {
-    const { ada, tripId, budget } = await confirmedTrip();
+    const { ada, tripId, budget } = await plannedTrip();
     const { body: item } = await ada.post<BudgetItem>(budget, { category: "food", label: "Food", amount: 100 });
     await setStatus(tripId, "funding");
 
@@ -111,15 +112,15 @@ describe("the budget", () => {
 });
 
 describe("changing who's going", () => {
-  it("replaces the list while the trip is confirmed", async () => {
-    const { ada, chidi, base } = await confirmedTrip();
+  it("replaces the list while the trip is being planned", async () => {
+    const { ada, chidi, base } = await plannedTrip();
     const res = await ada.put<TripDetail>(`${base}/participants`, { participantIds: [ada.user.id, chidi.user.id] });
     expect(res.status).toBe(200);
     expect(res.body.participants.map((p) => p.name)).toEqual(["Ada", "Chidi"]);
   });
 
   it("only takes group members, and changes nothing otherwise", async () => {
-    const { ada, base } = await confirmedTrip();
+    const { ada, base } = await plannedTrip();
     const outsider = await createUser({ baseUrl, db }, "Outsider");
     const res = await ada.put(`${base}/participants`, { participantIds: [ada.user.id, outsider.user.id] });
     expect(res.status).toBe(400);
@@ -127,17 +128,12 @@ describe("changing who's going", () => {
   });
 
   it("is the organiser's call", async () => {
-    const { bola, base } = await confirmedTrip();
+    const { bola, base } = await plannedTrip();
     expect((await bola.put(`${base}/participants`, { participantIds: [bola.user.id] })).status).toBe(403);
   });
 
-  it("only works between confirming and funding", async () => {
-    const { group, admin } = await createGroup({ baseUrl, db });
-    const { body: idea } = await admin.post<TripDetail>(`/groups/${group.id}/trips`, { title: "Someday" });
-    const res = await admin.put(`/groups/${group.id}/trips/${idea.id}/participants`, { participantIds: [admin.user.id] });
-    expect(res.status).toBe(409);
-
-    const { ada, tripId, base } = await confirmedTrip();
+  it("stops once funding starts", async () => {
+    const { ada, tripId, base } = await plannedTrip();
     await setStatus(tripId, "funding");
     expect((await ada.put(`${base}/participants`, { participantIds: [ada.user.id] })).status).toBe(409);
   });

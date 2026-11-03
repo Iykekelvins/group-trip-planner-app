@@ -7,18 +7,17 @@ export type TripActor = "organiser" | "member" | "system";
 type Transition = { from: readonly TripStatus[]; to: TripStatus; by: readonly TripActor[] };
 
 // The whole lifecycle as data. Anything not listed here is impossible.
-//   idea → confirmed → funding → funded → ongoing → completed
+//   planning → funding → funded → ongoing → completed
 //   cancelled from anything before the trip starts
 export const TRIP_TRANSITIONS: readonly Transition[] = [
-  { from: ["idea"], to: "confirmed", by: ["organiser"] },
-  { from: ["confirmed"], to: "funding", by: ["organiser"] },
+  { from: ["planning"], to: "funding", by: ["organiser"] },
   // Only the app decides a trip is funded: it's a fact about money received, not a choice.
   { from: ["funding"], to: "funded", by: ["system"] },
   // Normally the start/end date passing (system); the organiser can also mark it by hand.
   { from: ["funded"], to: "ongoing", by: ["system", "organiser"] },
   { from: ["ongoing"], to: "completed", by: ["system", "organiser"] },
   // Once a trip is under way, it can't be cancelled: the money's been spent.
-  { from: ["idea", "confirmed", "funding", "funded"], to: "cancelled", by: ["organiser"] },
+  { from: ["planning", "funding", "funded"], to: "cancelled", by: ["organiser"] },
 ];
 
 export type TransitionCheck = { ok: true } | { ok: false; reason: "invalid_transition" | "forbidden" };

@@ -4,10 +4,10 @@ import { UsersRound } from "lucide-react";
 import { useActionState } from "react";
 import { buttonStyles } from "@/components/button-styles";
 import { updateGoing } from "./actions";
-import { PeoplePicker } from "./people-picker";
+import { PeoplePicker } from "@/components/people-picker";
 import type { GoingState } from "./states";
 
-// The organiser changes who's going on a confirmed trip, before funding starts.
+// The organiser changes who's going, before funding starts.
 // Folded away under the list; the page remounts it after a save, so it closes on the new list.
 export function GoingForm({
   groupId,

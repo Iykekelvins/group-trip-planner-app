@@ -4,6 +4,7 @@ import type { ItineraryItem, TripDetail } from "@trip/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../db/client.js";
 import { createGroup } from "../test/groups.js";
+import { newTrip } from "../test/trips.js";
 import { startTestApp } from "../test/start-test-app.js";
 
 let app: INestApplication;
@@ -19,22 +20,22 @@ afterAll(async () => {
 });
 
 // A trip 2-6 April, organised by Ada, with Bola going and Chidi staying home.
-async function confirmedTrip() {
+async function plannedTrip() {
   const { group, admin: ada, members: [bola, chidi] } = await createGroup({ baseUrl, db }, "Bola", "Chidi");
-  const { body: trip } = await ada.post<TripDetail>(`/groups/${group.id}/trips`, { title: "Easter" });
-  const base = `/groups/${group.id}/trips/${trip.id}`;
-  await ada.post(`${base}/confirm`, {
+  const { body: trip } = await ada.post<TripDetail>(`/groups/${group.id}/trips`, {
+    title: "Easter",
     destination: "Zanzibar",
     startsOn: "2027-04-02",
     endsOn: "2027-04-06",
     participantIds: [ada.user.id, bola!.user.id],
   });
+  const base = `/groups/${group.id}/trips/${trip.id}`;
   return { ada, bola: bola!, chidi: chidi!, base, itinerary: `${base}/itinerary` };
 }
 
 describe("the itinerary", () => {
   it("lists items by day, all-day first, then by time", async () => {
-    const { bola, itinerary } = await confirmedTrip();
+    const { bola, itinerary } = await plannedTrip();
     await bola.post(itinerary, { day: "2027-04-03", time: "18:00", title: "Sunset dhow cruise" });
     await bola.post(itinerary, { day: "2027-04-03", time: "09:30", title: "Spice farm tour", location: "Kizimbani" });
     await bola.post(itinerary, { day: "2027-04-02", time: "14:00", title: "Land in Zanzibar" });
@@ -50,7 +51,7 @@ describe("the itinerary", () => {
   });
 
   it("can be seen by members who aren't going, but not edited by them", async () => {
-    const { ada, chidi, itinerary } = await confirmedTrip();
+    const { ada, chidi, itinerary } = await plannedTrip();
     await ada.post(itinerary, { day: "2027-04-02", title: "Arrive" });
 
     expect((await chidi.get<ItineraryItem[]>(itinerary)).body).toHaveLength(1);
@@ -60,21 +61,21 @@ describe("the itinerary", () => {
   });
 
   it("only takes days within the trip", async () => {
-    const { ada, itinerary } = await confirmedTrip();
+    const { ada, itinerary } = await plannedTrip();
     const res = await ada.post(itinerary, { day: "2027-04-07", title: "Day after" });
     expect(res.status).toBe(400);
     expect(res.body).toMatchObject({ issues: { day: ["Pick a day during the trip (2027-04-02 to 2027-04-06)"] } });
   });
 
   it("validates times", async () => {
-    const { ada, itinerary } = await confirmedTrip();
+    const { ada, itinerary } = await plannedTrip();
     for (const time of ["25:00", "9:30", "noon"]) {
       expect((await ada.post(itinerary, { day: "2027-04-02", time, title: "x" })).status).toBe(400);
     }
   });
 
   it("can be updated (including clearing a field) and deleted", async () => {
-    const { bola, itinerary } = await confirmedTrip();
+    const { bola, itinerary } = await plannedTrip();
     const { body: item } = await bola.post<ItineraryItem>(itinerary, {
       day: "2027-04-03",
       time: "09:30",
@@ -95,7 +96,7 @@ describe("the itinerary", () => {
 
   it("can't touch another trip's items through this trip's URL", async () => {
     // Independent setups, so build them side by side.
-    const [mine, theirs] = await Promise.all([confirmedTrip(), confirmedTrip()]);
+    const [mine, theirs] = await Promise.all([plannedTrip(), plannedTrip()]);
     const { body: theirItem } = await theirs.ada.post<ItineraryItem>(theirs.itinerary, { day: "2027-04-02", title: "Theirs" });
 
     expect((await mine.ada.patch(`${mine.itinerary}/${theirItem.id}`, { title: "Hijacked" })).status).toBe(404);
@@ -103,14 +104,14 @@ describe("the itinerary", () => {
     expect((await mine.ada.del(`${mine.itinerary}/${randomUUID()}`)).status).toBe(404);
   });
 
-  it("opens at confirmation and freezes when the trip is cancelled", async () => {
+  it("needs the trip's dates, and freezes when the trip is cancelled", async () => {
     const { group, admin } = await createGroup({ baseUrl, db });
-    const { body: idea } = await admin.post<TripDetail>(`/groups/${group.id}/trips`, { title: "Someday" });
-    const res = await admin.post(`/groups/${group.id}/trips/${idea.id}/itinerary`, { day: "2027-04-02", title: "x" });
+    const undated = await newTrip(admin, group.id, { startsOn: undefined, endsOn: undefined });
+    const res = await admin.post(`${undated.base}/itinerary`, { day: "2027-04-02", title: "x" });
     expect(res.status).toBe(409);
-    expect(res.body).toMatchObject({ error: "itinerary_closed" });
+    expect(res.body).toMatchObject({ error: "no_dates" });
 
-    const { ada, base, itinerary } = await confirmedTrip();
+    const { ada, base, itinerary } = await plannedTrip();
     await ada.post(`${base}/status`, { to: "cancelled" });
     expect((await ada.post(itinerary, { day: "2027-04-02", title: "x" })).status).toBe(409);
   });

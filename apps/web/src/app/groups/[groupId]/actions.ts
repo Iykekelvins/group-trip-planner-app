@@ -4,9 +4,9 @@ import { type CreatedInvite, createTripSchema, issuesByField, type TripDetail } 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { apiAsUser } from "@/lib/auth";
-import { nairaInputToKobo } from "@/lib/naira-input";
 import { among, refusal } from "@/lib/refusal";
 import type { CreateTripState, InviteState, MemberActionState } from "./states";
+import { readTripFields, tripFieldsBody } from "./trip-fields";
 
 // Every rule (organisers only, nobody leaves while money ties them to a trip, a group keeps at
 // least one organiser…) is enforced by the API. These actions pass its explanation back to show.
@@ -50,28 +50,17 @@ export async function leaveGroup(groupId: string): Promise<MemberActionState> {
   redirect("/groups");
 }
 
-// Any member can suggest a trip; they become its organiser. Only the name is needed: where, when
-// and roughly how much can be filled in now or decided later.
+// Any member can add a trip the group has agreed on; they become its organiser.
 export async function createTrip(groupId: string, _prev: CreateTripState, form: FormData): Promise<CreateTripState> {
-  const values = Object.fromEntries(
-    ["title", "destination", "roughDates", "cost"].map((key) => [key, String(form.get(key) ?? "")]),
-  ) as Record<"title" | "destination" | "roughDates" | "cost", string>;
-
-  // People type naira; the API takes kobo.
-  const cost = nairaInputToKobo(values.cost);
-  if ("error" in cost) return { values, issues: { estimatedCostPerPerson: [cost.error] } };
-
-  const parsed = createTripSchema.safeParse({
-    title: values.title,
-    destination: values.destination.trim() || undefined,
-    roughDates: values.roughDates.trim() || undefined,
-    estimatedCostPerPerson: cost.kobo ?? undefined,
-  });
-  if (!parsed.success) return { values, issues: issuesByField(parsed.error.issues) };
+  const values = readTripFields(form);
+  const picked = form.getAll("participantIds").map(String); // one entry per ticked box
+  const parsed = createTripSchema.safeParse({ ...tripFieldsBody(values), participantIds: picked });
+  if (!parsed.success) return { values, picked, issues: issuesByField(parsed.error.issues) };
 
   const res = await apiAsUser<TripDetail>(`${groupPath(groupId)}/trips`, { method: "POST", body: parsed.data });
   if (!res.ok) {
-    return { values, ...refusal(res.error, "The trip wasn't added. Try again.", among("title", "destination", "roughDates", "estimatedCostPerPerson")) };
+    const shown = among("title", "destination", "startsOn", "endsOn", "participantIds");
+    return { values, picked, ...refusal(res.error, "The trip wasn't added. Try again.", shown) };
   }
   refresh();
   return { created: res.data.title };

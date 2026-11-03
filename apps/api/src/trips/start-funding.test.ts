@@ -22,18 +22,18 @@ afterAll(async () => {
 
 const inDays = (n: number) => todayIn(GROUP_TIME_ZONE, new Date(Date.now() + n * 86_400_000));
 
-// A confirmed trip with Ada, Bola and Chidi going, a ₦250,000 budget, and (unless told otherwise)
+// A trip with Ada, Bola and Chidi going, a ₦250,000 budget, and (unless told otherwise)
 // a valid 40% / 100% schedule: ready to start funding.
 async function readyTrip({ withMilestones = true } = {}) {
   const { group, admin: ada, members: [bola, chidi] } = await createGroup({ baseUrl, db }, "Bola", "Chidi");
-  const { body: trip } = await ada.post<TripDetail>(`/groups/${group.id}/trips`, { title: "Easter" });
-  const base = `/groups/${group.id}/trips/${trip.id}`;
-  await ada.post(`${base}/confirm`, {
+  const { body: trip } = await ada.post<TripDetail>(`/groups/${group.id}/trips`, {
+    title: "Easter",
     destination: "Zanzibar",
     startsOn: inDays(90),
     endsOn: inDays(95),
     participantIds: [ada.user.id, bola!.user.id, chidi!.user.id],
   });
+  const base = `/groups/${group.id}/trips/${trip.id}`;
   await ada.post(`${base}/budget`, { category: "accommodation", label: "Villa", amount: 25_000_000 });
   if (withMilestones) {
     await ada.put(`${base}/funding/milestones`, {
@@ -74,7 +74,15 @@ describe("starting funding", () => {
       issues: { plan: ["no_milestones"] },
     });
     expect(await frozenShares(tripId)).toEqual([]);
-    expect((await ada.get<TripDetail>(base)).body.status).toBe("confirmed");
+    expect((await ada.get<TripDetail>(base)).body.status).toBe("planning");
+  });
+
+  it("waits for the trip's dates", async () => {
+    const { ada, base, funding } = await readyTrip();
+    await ada.put(base, { title: "Easter", destination: "Zanzibar" }); // dates not fixed after all
+    const res = await ada.post<ApiError>(`${funding}/start`);
+    expect(res.status).toBe(409);
+    expect(res.body.issues?.plan).toContain("no_dates");
   });
 
   it("is the organiser's call", async () => {
