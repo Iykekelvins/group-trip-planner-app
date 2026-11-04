@@ -79,12 +79,15 @@ describe("recording spending", () => {
     expect((await bola.post(spending, { amount: 100, description: "Snacks" })).status).toBe(403);
   });
 
-  it("only happens while the trip holds money", async () => {
+  it("happens while the trip holds money, and after it, but not once it's cancelled", async () => {
     const { ada, tripId, spending } = await tripHolding150k();
     await db.update(trips).set({ status: "funded" }).where(eq(trips.id, tripId));
     expect((await ada.post(spending, { amount: 100, description: "Still fine" })).status).toBe(201);
-
+    // Receipts come in once everyone's home.
     await db.update(trips).set({ status: "completed" }).where(eq(trips.id, tripId));
+    expect((await ada.post(spending, { amount: 100, description: "Taxi home" })).status).toBe(201);
+
+    await db.update(trips).set({ status: "cancelled" }).where(eq(trips.id, tripId));
     const res = await ada.post(spending, { amount: 100, description: "Too late" });
     expect(res.status).toBe(409);
     expect(res.body).toMatchObject({ error: "not_holding_money" });

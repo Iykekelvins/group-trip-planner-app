@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { Db, Tx } from "../db/client.js";
 import { DB } from "../db/db.module.js";
 import { groupMembers, groups, payments, trips, tripParticipants, tripShares } from "../db/schema.js";
+import { followCalendar } from "../trips/trips.service.js";
 
 const memberNotFound = () =>
   new NotFoundException({ error: "not_found", message: "Member not found" } satisfies ApiError);
@@ -103,6 +104,8 @@ export class MembersService {
   // Money ties someone to the group: their share in a trip collecting or holding money, or a trip
   // they organise that isn't over yet (it would be left with nobody able to manage it).
   private async assertFreeToGo(tx: Tx, groupId: string, userId: string, who: "you" | "they"): Promise<void> {
+    // A trip whose last day has passed counts as over, even if nobody has opened it since.
+    await followCalendar(tx, eq(trips.groupId, groupId));
     const [onMoneyTrip] = await tx
       .select({ id: trips.id })
       .from(tripShares)

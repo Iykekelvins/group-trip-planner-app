@@ -6,7 +6,7 @@ import { buttonStyles } from "@/components/button-styles";
 import { moveTrip } from "./actions";
 import type { ActionResult } from "./states";
 
-// One of the organiser's one-way moves (started, finished, cancelled). Each asks first, in place,
+// One of the organiser's one-way moves (today, just cancelling). Each asks first, in place,
 // saying what changes; the API decides whether it's allowed and explains if not.
 export function TripStep({
   groupId,

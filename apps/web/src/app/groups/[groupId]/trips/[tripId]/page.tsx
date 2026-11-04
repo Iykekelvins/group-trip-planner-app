@@ -75,8 +75,9 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
   // Progress exists once funding has started (a trip cancelled before then has none: its request
   // just fails, and the money sections stay hidden).
   const funding = trip.status !== "planning";
-  // Spends are recorded while the trip holds money, by the group's organisers (the API's rule).
-  const spendable = trip.status === "funding" || trip.status === "funded" || trip.status === "ongoing";
+  // Spends are recorded while the trip holds money, and after it (receipts come in once everyone's
+  // home), by the group's organisers (the API's rule).
+  const spendable = ["funding", "funded", "ongoing", "completed"].includes(trip.status);
   const [groupRes, planRes, progressRes, spendsRes, itineraryRes, refundsRes] = await Promise.all([
     canPlan || funding ? apiAsUser<GroupDetail>(`/groups/${encodeURIComponent(trip.groupId)}`) : null,
     apiAsUser<FundingPlan>(`${path}/funding`),
@@ -156,38 +157,6 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
           current={{ title: trip.title, destination: trip.destination ?? "", startsOn: trip.startsOn ?? "", endsOn: trip.endsOn ?? "" }}
           open={trip.startsOn === null}
         />
-      )}
-
-      {(moves.includes("ongoing") || moves.includes("completed")) && (
-        <section aria-labelledby="stage-heading" className="flex flex-col gap-3 rounded-3xl border-2 border-primary bg-surface p-5 sm:p-6">
-          <h2 id="stage-heading" className="font-display text-2xl font-semibold tracking-tight [font-variation-settings:'SOFT'_100]">
-            {moves.includes("ongoing") ? "Ready when you are" : "Enjoying the trip?"}
-          </h2>
-          <p className="max-w-2xl text-muted">
-            {moves.includes("ongoing")
-              ? "When you set off, mark the trip as started so everyone knows it's happening."
-              : "When you're all back home, mark the trip as finished."}
-          </p>
-          {moves.includes("ongoing") ? (
-            <TripStep
-              groupId={trip.groupId}
-              tripId={trip.id}
-              to="ongoing"
-              label="Mark the trip as started"
-              question="Mark the trip as started? It can't be cancelled after this."
-              yes="Yes, we're off"
-            />
-          ) : (
-            <TripStep
-              groupId={trip.groupId}
-              tripId={trip.id}
-              to="completed"
-              label="Mark the trip as finished"
-              question="Mark the trip as finished? No more spending can be recorded after this."
-              yes="Yes, we're back"
-            />
-          )}
-        </section>
       )}
 
       <TripTabs href={`/groups/${trip.groupId}/trips/${trip.id}`} current={tab} />

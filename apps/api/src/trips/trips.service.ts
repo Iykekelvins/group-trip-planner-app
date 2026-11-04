@@ -14,14 +14,39 @@ import {
   type TripDetail,
   type TripStatus,
   type TripSummary,
+  todayIn,
   type UpdateTrip,
 } from "@trip/shared";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lte, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db, Tx } from "../db/client.js";
 import { DB } from "../db/db.module.js";
 import { groupMembers, groups, itineraryItems, ledgerEntries, tripParticipants, trips, users } from "../db/schema.js";
 import { nairaText } from "../money/naira-text.js";
+
+// Deadlines and trip days are calendar days where the group lives. One time zone for the whole app in v1.
+export const GROUP_TIME_ZONE = "Africa/Lagos";
+
+// Trips move on with the calendar: a funded trip is on the road from its first day, and over once
+// its last day has passed. Done whenever trips are read rather than by a nightly job, so the free
+// database can sleep while nobody's using the app. A funded trip whose last day has already passed
+// goes straight to completed (the same place it would get to through "ongoing").
+// One UPDATE that matches nothing on most reads, so it's cheap.
+export async function followCalendar(db: Db | Tx, which: SQL | undefined): Promise<void> {
+  const today = todayIn(GROUP_TIME_ZONE);
+  await db
+    .update(trips)
+    .set({ status: sql`case when ${trips.endsOn} < ${today} then 'completed' else 'ongoing' end::trip_status` })
+    .where(
+      and(
+        which,
+        inArray(trips.status, ["funded", "ongoing"]),
+        lte(trips.startsOn, today),
+        // An ongoing trip only changes once it's over.
+        sql`(${trips.status} = 'funded' or ${trips.endsOn} < ${today})`,
+      ),
+    );
+}
 
 export const tripNotFound = () =>
   new NotFoundException({ error: "not_found", message: "Trip not found" } satisfies ApiError);
@@ -69,6 +94,7 @@ export class TripsService {
   // whether the caller is its organiser.
   async findInGroup(groupId: string, tripId: string, userId: string) {
     if (!z.uuid().safeParse(tripId).success) throw tripNotFound();
+    await followCalendar(this.db, and(eq(trips.id, tripId), eq(trips.groupId, groupId)));
     const [trip] = await this.db
       .select({ id: trips.id, status: trips.status, organiserId: trips.organiserId })
       .from(trips)
@@ -218,6 +244,7 @@ export class TripsService {
   }
 
   async listForGroup(groupId: string): Promise<TripSummary[]> {
+    await followCalendar(this.db, eq(trips.groupId, groupId));
     const rows = await this.db
       .select(summaryColumns)
       .from(trips)
@@ -229,6 +256,7 @@ export class TripsService {
 
   async get(groupId: string, tripId: string, userId: string): Promise<TripDetail> {
     if (!z.uuid().safeParse(tripId).success) throw tripNotFound();
+    await followCalendar(this.db, and(eq(trips.id, tripId), eq(trips.groupId, groupId)));
     const [row] = await this.db
       .select({
         ...summaryColumns,

@@ -26,10 +26,9 @@ import {
   users,
 } from "../db/schema.js";
 import { towardShare } from "../money/toward-share.js";
-import { TripsService, tripNotFound } from "./trips.service.js";
+import { GROUP_TIME_ZONE, TripsService, tripNotFound } from "./trips.service.js";
 
-// Deadlines are calendar days where the group lives. One time zone for the whole app in v1.
-export const GROUP_TIME_ZONE = "Africa/Lagos";
+export { GROUP_TIME_ZONE };
 
 const PLANNING: readonly TripStatus[] = ["planning"];
 

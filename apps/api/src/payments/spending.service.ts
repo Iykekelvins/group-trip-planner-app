@@ -7,8 +7,8 @@ import { fundingMilestones, ledgerEntries, trips, users } from "../db/schema.js"
 import { nairaText } from "../money/naira-text.js";
 import { TripsService } from "../trips/trips.service.js";
 
-// While the trip holds money.
-const SPENDABLE: readonly TripStatus[] = ["funding", "funded", "ongoing"];
+// While the trip holds money, and after it (receipts come in once everyone's home).
+const SPENDABLE: readonly TripStatus[] = ["funding", "funded", "ongoing", "completed"];
 
 @Injectable()
 export class SpendingService {

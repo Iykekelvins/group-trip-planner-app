@@ -1,4 +1,5 @@
 import type { CreateTrip, TripDetail } from "@trip/shared";
+import { eq } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { fundingMilestones, trips, tripParticipants, tripShares } from "../db/schema.js";
 import type { TestUser } from "./client.js";
@@ -54,3 +55,7 @@ export async function createFundingTrip(ctx: { baseUrl: string; db: Db }, shares
 
   return { group, tripId, people, base: `/groups/${group.id}/trips/${tripId}` };
 }
+
+// Moves a trip's dates so it ran from 10 days ago to 2 days ago: the next read finds it over.
+export const tripInThePast = (db: Db, tripId: string) =>
+  db.update(trips).set({ startsOn: inDays(-10), endsOn: inDays(-2) }).where(eq(trips.id, tripId));

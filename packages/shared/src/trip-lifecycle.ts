@@ -1,7 +1,7 @@
 import type { TripStatus } from "./trips.js";
 
 // Who is asking, relative to the trip. "system" is the app itself: webhooks (money arrived)
-// and scheduled jobs (start/end dates), added in later phases.
+// and the calendar (the trip's first day arriving, its last day passing).
 export type TripActor = "organiser" | "member" | "system";
 
 type Transition = { from: readonly TripStatus[]; to: TripStatus; by: readonly TripActor[] };
@@ -13,9 +13,9 @@ export const TRIP_TRANSITIONS: readonly Transition[] = [
   { from: ["planning"], to: "funding", by: ["organiser"] },
   // Only the app decides a trip is funded: it's a fact about money received, not a choice.
   { from: ["funding"], to: "funded", by: ["system"] },
-  // Normally the start/end date passing (system); the organiser can also mark it by hand.
-  { from: ["funded"], to: "ongoing", by: ["system", "organiser"] },
-  { from: ["ongoing"], to: "completed", by: ["system", "organiser"] },
+  // The calendar decides these too: nobody has to remember to press anything.
+  { from: ["funded"], to: "ongoing", by: ["system"] },
+  { from: ["ongoing"], to: "completed", by: ["system"] },
   // Once a trip is under way, it can't be cancelled: the money's been spent.
   { from: ["planning", "funding", "funded"], to: "cancelled", by: ["organiser"] },
 ];

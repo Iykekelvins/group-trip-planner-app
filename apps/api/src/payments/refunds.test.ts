@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../db/client.js";
 import { payFor } from "../test/payments.js";
 import { startTestApp } from "../test/start-test-app.js";
-import { createFundingTrip } from "../test/trips.js";
+import { createFundingTrip, tripInThePast } from "../test/trips.js";
 
 let app: INestApplication;
 let baseUrl: string;
@@ -51,8 +51,8 @@ describe("recording a refund", () => {
     await payFor(baseUrl, bola, trip.base, 10_000_000);
     expect((await ada.get<TripDetail>(trip.base)).body.status).toBe("funded");
     await ada.post(`${trip.base}/spending`, { amount: 18_000_000, description: "Villa" });
-    await ada.post(`${trip.base}/status`, { to: "ongoing" });
-    await ada.post(`${trip.base}/status`, { to: "completed" });
+    await tripInThePast(db, trip.tripId);
+    expect((await ada.get<TripDetail>(trip.base)).body.status).toBe("completed");
 
     // ₦20,000 left: ₦10,000 back to each.
     for (const u of [ada, bola]) {

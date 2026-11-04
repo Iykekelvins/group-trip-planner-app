@@ -40,7 +40,7 @@ import { readTripFields, tripFieldsBody } from "../../trip-fields";
 const tripPath = (groupId: string, tripId: string) =>
   `/groups/${encodeURIComponent(groupId)}/trips/${encodeURIComponent(tripId)}`;
 
-// Moves the trip along its lifecycle (started, finished, cancelled). The shared
+// Moves the trip along its lifecycle (today, just cancelling: the calendar starts and ends trips). The shared
 // state machine, enforced by the API, decides whether this person may.
 export async function moveTrip(groupId: string, tripId: string, to: TripStatus): Promise<ActionResult> {
   const res = await apiAsUser(`${tripPath(groupId, tripId)}/status`, { method: "POST", body: { to } });
