@@ -37,7 +37,7 @@ function Bar({ value, max, label }: { value: number; max: number; label: string 
 }
 
 // Where the money stands once funding has started, all worked out by the API from the ledger:
-// what you owe and when, each deadline, everyone in the group, and the pot itself.
+// what you owe and by when, everyone in the group, and the pot itself.
 // While funding is open, you can pay from here (`pay` is null otherwise, or if you're not going).
 // Once the trip stops collecting (funded, under way, over or cancelled), nobody is asked for more.
 export function Progress({
@@ -52,7 +52,9 @@ export function Progress({
   pay: { groupId: string; tripId: string; attemptKey: string } | null;
 }) {
   const me = progress.members.find((m) => m.userId === myId);
-  const next = me?.nextDue ? progress.milestones.find((m) => m.milestoneId === me.nextDue!.milestoneId) : undefined;
+  // One pay-by date (trips that started funding before that keep their list of deadlines).
+  const payBy = progress.milestones.length === 1 ? progress.milestones[0]! : null;
+  const paidInFull = progress.members.filter((m) => m.remaining === 0).length;
   const { pot } = progress;
 
   return (
@@ -93,9 +95,8 @@ export function Progress({
             {me.nextDue ? (
               collecting && (
                 <p className="rounded-2xl bg-accent-soft px-4 py-3 text-on-accent-soft">
-                  Next: <strong className="font-mono">{formatNaira(me.nextDue.amount)}</strong> by{" "}
-                  <strong>{formatDay(me.nextDue.dueOn)}</strong>
-                  {next && <> ({next.label})</>}
+                  Pay <strong className="font-mono">{formatNaira(me.nextDue.amount)}</strong> by{" "}
+                  <strong>{formatDay(me.nextDue.dueOn)}</strong>, in as many parts as you like.
                 </p>
               )
             ) : (
@@ -124,33 +125,43 @@ export function Progress({
           </div>
         )}
 
-        {/* Each deadline, for the whole group. */}
-        <div className="flex flex-col gap-4 rounded-3xl border-2 border-border bg-surface p-5 sm:p-6">
-          <h3 className="font-semibold">Deadlines</h3>
-          <ol className="flex flex-col gap-4">
-            {progress.milestones.map((m) => (
-              <li key={m.milestoneId} className="flex flex-col gap-1.5">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                  <span className="font-semibold">
-                    {m.label} <span className="font-normal text-muted">· {formatDay(m.dueOn)}</span>
-                  </span>
-                  <span className="font-mono text-sm tabular-nums">
-                    {m.met ? (
-                      <span className="inline-flex items-center gap-1 text-success">
-                        <Check size={14} aria-hidden="true" /> met
-                      </span>
-                    ) : (
-                      <>
-                        {formatNaira(m.paidTowards)} / {formatNaira(m.target)}
-                      </>
-                    )}
-                  </span>
-                </div>
-                <Bar value={m.paidTowards} max={m.target} label={`${m.label}: paid toward it`} />
-              </li>
-            ))}
-          </ol>
-        </div>
+        {/* When it's all due, for the whole group. */}
+        {payBy ? (
+          <div className="flex flex-col gap-2 rounded-3xl border-2 border-border bg-surface p-5 sm:p-6">
+            <h3 className="font-semibold">Pay by</h3>
+            <p className="font-display text-2xl font-semibold">{formatDay(payBy.dueOn)}</p>
+            <p className="text-muted">
+              {paidInFull} of {progress.members.length} paid in full
+            </p>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-4 rounded-3xl border-2 border-border bg-surface p-5 sm:p-6">
+            <h3 className="font-semibold">Deadlines</h3>
+            <ol className="flex flex-col gap-4">
+              {progress.milestones.map((m) => (
+                <li key={m.milestoneId} className="flex flex-col gap-1.5">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span className="font-semibold">
+                      {m.label} <span className="font-normal text-muted">· {formatDay(m.dueOn)}</span>
+                    </span>
+                    <span className="font-mono text-sm tabular-nums">
+                      {m.met ? (
+                        <span className="inline-flex items-center gap-1 text-success">
+                          <Check size={14} aria-hidden="true" /> met
+                        </span>
+                      ) : (
+                        <>
+                          {formatNaira(m.paidTowards)} / {formatNaira(m.target)}
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  <Bar value={m.paidTowards} max={m.target} label={`${m.label}: paid toward it`} />
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">

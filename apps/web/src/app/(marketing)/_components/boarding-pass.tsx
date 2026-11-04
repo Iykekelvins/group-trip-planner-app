@@ -1,7 +1,7 @@
 import { Plane } from "lucide-react";
 import { Stamp } from "@/components/stamp";
 import { formatNaira } from "@/lib/format";
-import { MEMBERS, MILESTONES, RECEIVED, SHARE, TOTAL, TRIP } from "./example-trip";
+import { MEMBERS, PAY_BY, RECEIVED, SHARE, TOTAL, TRIP } from "./example-trip";
 
 // The hero: the example trip as a boarding pass. The friends are the passengers, each stamped with
 // where their share stands; the tear-off stub is the trip fund. On phones the stub sits below the
@@ -24,7 +24,7 @@ function memberStamp(paid: number, i: number) {
     );
   return (
     <Stamp tone="warning" tilt={-3} animate="load" delay={delay}>
-      Due {MILESTONES[1]!.due}
+      Due {PAY_BY}
     </Stamp>
   );
 }
@@ -40,7 +40,6 @@ function Field({ label, value }: { label: string; value: string }) {
 
 export function BoardingPass() {
   const percent = Math.round((RECEIVED / TOTAL) * 100);
-  const deposit = MILESTONES[0]!;
 
   return (
     <div className="drop-shadow-[0_24px_32px_rgb(22_27_51/0.14)] md:-rotate-[1.2deg]">
@@ -106,10 +105,9 @@ export function BoardingPass() {
           </p>
           <div className="relative h-2.5 rounded-full bg-neutral-soft" aria-hidden="true">
             <div className="h-full rounded-full bg-accent" style={{ width: `${percent}%` }} />
-            <span className="absolute -inset-y-1 w-0.5 bg-text" style={{ left: `${deposit.percent}%` }} />
           </div>
           <p className="font-mono text-xs">
-            ✓ {deposit.label} reached · next due {MILESTONES[1]!.due}
+            Everything in by {PAY_BY}
           </p>
           <div className="barcode mt-auto h-10 text-text opacity-80" aria-hidden="true" />
         </div>

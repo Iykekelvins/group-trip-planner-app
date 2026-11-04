@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, UseGuards } from "@nestjs/common";
-import { type UpdateMilestones, updateMilestonesSchema, type UpdateSplit, updateSplitSchema } from "@trip/shared";
+import { type SetPayBy, setPayBySchema, type UpdateSplit, updateSplitSchema } from "@trip/shared";
 import { CurrentUserId } from "../auth/current-user-id.decorator.js";
 import { ZodValidationPipe } from "../common/zod-validation.pipe.js";
 import { CurrentMembership } from "../groups/current-membership.decorator.js";
@@ -39,13 +39,13 @@ export class FundingController {
     return this.funding.setSplit(groupId, tripId, userId, body);
   }
 
-  @Put("milestones")
-  setMilestones(
+  @Put("pay-by")
+  setPayBy(
     @CurrentMembership() { groupId }: Membership,
     @Param("tripId") tripId: string,
     @CurrentUserId() userId: string,
-    @Body(new ZodValidationPipe(updateMilestonesSchema)) body: UpdateMilestones,
+    @Body(new ZodValidationPipe(setPayBySchema)) body: SetPayBy,
   ) {
-    return this.funding.setMilestones(groupId, tripId, userId, body);
+    return this.funding.setPayBy(groupId, tripId, userId, body.payBy);
   }
 }

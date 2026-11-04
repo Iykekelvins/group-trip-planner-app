@@ -106,32 +106,11 @@ export const updateSplitSchema = z.discriminatedUnion("type", [
 ]);
 export type UpdateSplit = z.infer<typeof updateSplitSchema>;
 
-const MILESTONE_PROBLEM_MESSAGES: Record<MilestoneProblem, string> = {
-  none_given: "Add at least one milestone",
-  invalid_percentage: "Percentages must be whole basis points between 1 and 10000",
-  not_increasing: "Each milestone must ask for a higher total percentage than the one before",
-  dates_not_in_order: "Each milestone must be due after the one before",
-  last_not_full: "The last milestone must be 100%",
-};
-
-// The whole schedule at once, so it's always validated as one piece.
-export const updateMilestonesSchema = z
-  .object({
-    milestones: z
-      .array(
-        z.object({
-          label: z.string().trim().min(1).max(80),
-          dueOn: z.iso.date(),
-          cumulativeBps: z.number().int(),
-        }),
-      )
-      .max(12),
-  })
-  .superRefine(({ milestones }, ctx) => {
-    const problem = checkMilestones(milestones.map((m, i) => ({ ...m, id: String(i) })));
-    if (problem) ctx.addIssue({ code: "custom", path: ["milestones"], message: MILESTONE_PROBLEM_MESSAGES[problem] });
-  });
-export type UpdateMilestones = z.infer<typeof updateMilestonesSchema>;
+// The one day everyone's full share is due by. Until then, people pay any amount, as often as
+// they like. (Stored as a single 100% milestone, so progress works the same as it always has.
+// Trips that started funding before this keep the schedule they were given.)
+export const setPayBySchema = z.object({ payBy: z.iso.date("Pick a date") });
+export type SetPayBy = z.infer<typeof setPayBySchema>;
 
 // ---------- The plan ----------
 
@@ -142,11 +121,11 @@ export type FundingProblem =
   | { code: "custom_split_mismatch"; difference: Kobo }
   // Custom amounts don't cover exactly the people going (someone joined or dropped out).
   | { code: "custom_split_outdated" }
-  // The trip's dates aren't fixed yet: deadlines have to fall before the first day.
+  // The trip's dates aren't fixed yet: the pay-by date has to fall before the first day.
   | { code: "no_dates" }
-  | { code: "no_milestones" }
-  | { code: "milestone_in_past"; milestoneId: string }
-  | { code: "milestone_after_trip_start"; milestoneId: string };
+  | { code: "no_pay_by" }
+  | { code: "pay_by_passed" }
+  | { code: "pay_by_after_trip_start" };
 
 export type PlannedMilestone = Milestone & { label: string };
 
@@ -154,6 +133,8 @@ export type FundingPlan = {
   total: Kobo;
   splitType: SplitType;
   milestones: PlannedMilestone[];
+  // When everything has to be paid: the last milestone's date. Null until it's set.
+  payBy: string | null;
   // Empty until the split can be worked out (budget, people and a valid split).
   shares: { userId: string; name: string; amount: Kobo; schedule: ScheduleEntry[] }[];
   // A custom split's amounts exactly as saved, even when they don't add up (so `shares` is empty):
@@ -205,11 +186,11 @@ export function planFunding(input: FundingPlanInput): FundingPlan {
 
   const milestonesValid = input.milestones.length > 0 && checkMilestones(input.milestones) === null;
   if (input.tripStartsOn === null) problems.push({ code: "no_dates" });
-  if (input.milestones.length === 0) problems.push({ code: "no_milestones" });
-  for (const m of input.milestones) {
-    if (m.dueOn < input.today) problems.push({ code: "milestone_in_past", milestoneId: m.id });
-    if (input.tripStartsOn !== null && m.dueOn > input.tripStartsOn) problems.push({ code: "milestone_after_trip_start", milestoneId: m.id });
-  }
+  const payBy = input.milestones.at(-1)?.dueOn ?? null;
+  if (payBy === null) problems.push({ code: "no_pay_by" });
+  // Due today, or on the day the trip starts, is fine.
+  else if (payBy < input.today) problems.push({ code: "pay_by_passed" });
+  else if (input.tripStartsOn !== null && payBy > input.tripStartsOn) problems.push({ code: "pay_by_after_trip_start" });
 
   const names = new Map(people.map((p) => [p.userId, p.name]));
   const shares = (amounts ?? [])
@@ -225,6 +206,7 @@ export function planFunding(input: FundingPlanInput): FundingPlan {
     total: input.total,
     splitType: input.splitType,
     milestones: [...input.milestones],
+    payBy,
     shares,
     customShares: input.splitType === "custom" ? [...input.customShares] : [],
     problems,

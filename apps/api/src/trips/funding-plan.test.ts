@@ -37,34 +37,24 @@ async function plannedTrip() {
   return { ada, bola: bola!, chidi: chidi!, base, funding: `${base}/funding` };
 }
 
-const twoMilestones = () => ({
-  milestones: [
-    { label: "Villa deposit", dueOn: inDays(30), cumulativeBps: 4000 },
-    { label: "Balance", dueOn: inDays(60), cumulativeBps: 10_000 },
-  ],
-});
+const payBy = () => ({ payBy: inDays(60) });
 
 describe("the funding plan", () => {
   it("lists what's missing before anything is set up", async () => {
     const { ada, funding } = await plannedTrip();
     const { body } = await ada.get<FundingPlan>(funding);
-    expect(body.problems).toEqual([{ code: "no_milestones" }]);
+    expect(body.problems).toEqual([{ code: "no_pay_by" }]);
     // Equal split is the default, so shares are already known (just no schedule yet).
     expect(body.shares.map((s) => s.amount).sort()).toEqual([8_333_333, 8_333_333, 8_333_334]);
   });
 
-  it("is ready once milestones are set, with each person's schedule", async () => {
+  it("is ready once the pay-by date is set: everyone's full share, due that day", async () => {
     const { ada, funding } = await plannedTrip();
-    const res = await ada.put<FundingPlan>(`${funding}/milestones`, twoMilestones());
+    const res = await ada.put<FundingPlan>(`${funding}/pay-by`, payBy());
     expect(res.status).toBe(200);
-    expect(res.body.problems).toEqual([]);
-    expect(res.body.milestones.map((m) => [m.label, m.cumulativeBps])).toEqual([
-      ["Villa deposit", 4000],
-      ["Balance", 10_000],
-    ]);
+    expect(res.body).toMatchObject({ problems: [], payBy: inDays(60) });
     for (const share of res.body.shares) {
-      expect(share.schedule).toHaveLength(2);
-      expect(share.schedule.reduce((sum, e) => sum + e.instalment, 0)).toBe(share.amount);
+      expect(share.schedule).toEqual([expect.objectContaining({ dueOn: inDays(60), cumulativeTarget: share.amount })]);
     }
   });
 
@@ -91,7 +81,7 @@ describe("the funding plan", () => {
 describe("custom split", () => {
   it("uses the organiser's amounts when they add up", async () => {
     const { ada, bola, chidi, funding } = await plannedTrip();
-    await ada.put(`${funding}/milestones`, twoMilestones());
+    await ada.put(`${funding}/pay-by`, payBy());
     const res = await ada.put<FundingPlan>(`${funding}/split`, {
       type: "custom",
       shares: [
@@ -166,33 +156,33 @@ describe("custom split", () => {
   });
 });
 
-describe("milestones", () => {
-  it("rejects a schedule that doesn't make sense, as a whole", async () => {
+describe("the pay-by date", () => {
+  it("replaces the one before it", async () => {
     const { ada, funding } = await plannedTrip();
-    const res = await ada.put<ApiError>(`${funding}/milestones`, {
-      milestones: [
-        { label: "Deposit", dueOn: inDays(30), cumulativeBps: 4000 },
-        { label: "Rest", dueOn: inDays(60), cumulativeBps: 9000 },
-      ],
-    });
+    await ada.put(`${funding}/pay-by`, payBy());
+    const { body } = await ada.put<FundingPlan>(`${funding}/pay-by`, { payBy: inDays(45) });
+    expect(body.milestones).toHaveLength(1);
+    expect(body.payBy).toBe(inDays(45));
+  });
+
+  it("must be a date", async () => {
+    const { ada, funding } = await plannedTrip();
+    const res = await ada.put<ApiError>(`${funding}/pay-by`, { payBy: "soon" });
     expect(res.status).toBe(400);
-    expect(res.body.issues).toEqual({ milestones: ["The last milestone must be 100%"] });
+    expect(res.body.issues).toEqual({ payBy: ["Pick a date"] });
   });
 
-  it("flags deadlines in the past or after the trip starts", async () => {
+  it("is flagged if it's passed or after the trip starts", async () => {
     const { ada, funding } = await plannedTrip();
-    const { body } = await ada.put<FundingPlan>(`${funding}/milestones`, {
-      milestones: [
-        { label: "Too early", dueOn: inDays(-1), cumulativeBps: 5000 },
-        { label: "Too late", dueOn: inDays(91), cumulativeBps: 10_000 },
-      ],
-    });
-    expect(body.problems.map((p) => p.code)).toEqual(["milestone_in_past", "milestone_after_trip_start"]);
+    expect((await ada.put<FundingPlan>(`${funding}/pay-by`, { payBy: inDays(-1) })).body.problems).toEqual([{ code: "pay_by_passed" }]);
+    expect((await ada.put<FundingPlan>(`${funding}/pay-by`, { payBy: inDays(91) })).body.problems).toEqual([
+      { code: "pay_by_after_trip_start" },
+    ]);
   });
 
-  it("are the organiser's to set", async () => {
+  it("is the organiser's to set", async () => {
     const { bola, funding } = await plannedTrip();
-    expect((await bola.put(`${funding}/milestones`, twoMilestones())).status).toBe(403);
+    expect((await bola.put(`${funding}/pay-by`, payBy())).status).toBe(403);
     expect((await bola.put(`${funding}/split`, { type: "equal" })).status).toBe(403);
   });
 });

@@ -6,9 +6,9 @@ import {
   createItineraryItemSchema,
   recordRefundSchema,
   recordSpendSchema,
+  setPayBySchema,
   issuesByField,
   type TripStatus,
-  updateMilestonesSchema,
   updateParticipantsSchema,
   updateSplitSchema,
   updateTripSchema,
@@ -17,16 +17,14 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { apiAsUser } from "@/lib/auth";
 import { nairaInputToKobo } from "@/lib/naira-input";
-import { percentInputToBps } from "@/lib/percent-input";
 import { among, refusal } from "@/lib/refusal";
 import type {
   ActionResult,
   BudgetItemState,
-  DeadlineRow,
-  DeadlinesState,
   DetailsState,
   GoingState,
   ItineraryState,
+  PayByState,
   PayState,
   RefundState,
   SpendState,
@@ -135,34 +133,14 @@ export async function updateSplit(groupId: string, tripId: string, _prev: SplitS
   return {};
 }
 
-// The whole list of deadlines at once (the API checks it as one piece). Rows arrive as repeated
-// fields, in order; blank rows are skipped, and the rest are sorted by date so they can be typed in
-// any order. Percentages are running totals, typed like "40" or "33.33".
-export async function updateMilestones(groupId: string, tripId: string, _prev: DeadlinesState, form: FormData): Promise<DeadlinesState> {
-  const dueOns = form.getAll("dueOn").map(String);
-  const percents = form.getAll("percent").map(String);
-  const rows: DeadlineRow[] = form
-    .getAll("label")
-    .map(String)
-    .map((label, i) => ({ label, dueOn: dueOns[i] ?? "", percent: percents[i] ?? "" }))
-    .filter((r) => r.label.trim() || r.dueOn || r.percent.trim())
-    .sort((a, b) => (a.dueOn || "9999").localeCompare(b.dueOn || "9999"));
+// The pay-by date: everyone's full share is due by then.
+export async function setPayBy(groupId: string, tripId: string, _prev: PayByState, form: FormData): Promise<PayByState> {
+  const value = String(form.get("payBy") ?? "");
+  const parsed = setPayBySchema.safeParse({ payBy: value });
+  if (!parsed.success) return { value, issues: issuesByField(parsed.error.issues) };
 
-  const issues: Record<string, string[]> = {};
-  const milestones = rows.map((r, i) => {
-    const bps = percentInputToBps(r.percent);
-    if (bps === null || bps === 0 || bps > 10_000) issues[`milestones.${i}.cumulativeBps`] = ["A percentage from 1 to 100, like 40"];
-    if (!r.dueOn) issues[`milestones.${i}.dueOn`] = ["Pick a date"];
-    if (!r.label.trim()) issues[`milestones.${i}.label`] = ["What's it for?"];
-    return { label: r.label, dueOn: r.dueOn, cumulativeBps: bps ?? 0 };
-  });
-  if (Object.keys(issues).length > 0) return { rows, issues };
-
-  const parsed = updateMilestonesSchema.safeParse({ milestones });
-  if (!parsed.success) return { rows, issues: issuesByField(parsed.error.issues) };
-
-  const res = await apiAsUser(`${tripPath(groupId, tripId)}/funding/milestones`, { method: "PUT", body: parsed.data });
-  if (!res.ok) return { rows, ...refusal(res.error, "The deadlines weren't saved. Try again.", (field) => field.startsWith("milestones")) };
+  const res = await apiAsUser(`${tripPath(groupId, tripId)}/funding/pay-by`, { method: "PUT", body: parsed.data });
+  if (!res.ok) return { value, ...refusal(res.error, "The date wasn't saved. Try again.", among("payBy")) };
   refresh();
   return {};
 }
@@ -211,21 +189,16 @@ export async function recordSpend(groupId: string, tripId: string, prev: SpendSt
   const values = {
     description: String(form.get("description") ?? ""),
     amount: String(form.get("amount") ?? ""),
-    milestoneId: String(form.get("milestoneId") ?? ""),
   };
   const amount = nairaInputToKobo(values.amount);
   if ("error" in amount) return { values, issues: { amount: [amount.error] } };
   if (amount.kobo === null) return { values, issues: { amount: ["How much?"] } };
 
-  const parsed = recordSpendSchema.safeParse({
-    description: values.description,
-    amount: amount.kobo,
-    milestoneId: values.milestoneId || undefined,
-  });
+  const parsed = recordSpendSchema.safeParse({ description: values.description, amount: amount.kobo });
   if (!parsed.success) return { values, issues: issuesByField(parsed.error.issues) };
 
   const res = await apiAsUser(`${tripPath(groupId, tripId)}/spending`, { method: "POST", body: parsed.data });
-  if (!res.ok) return { values, ...refusal(res.error, "The spend wasn't recorded. Try again.", among("description", "amount", "milestoneId")) };
+  if (!res.ok) return { values, ...refusal(res.error, "The spend wasn't recorded. Try again.", among("description", "amount")) };
   refresh();
   return { recorded: (prev.recorded ?? 0) + 1 };
 }

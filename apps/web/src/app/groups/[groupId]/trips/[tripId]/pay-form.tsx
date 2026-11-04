@@ -7,7 +7,7 @@ import { Field } from "@/components/field";
 import { startPayment } from "./actions";
 import type { PayState } from "./states";
 
-// "Pay ₦X now" for the next instalment, or another amount (folded away). Either way the browser
+// "Pay ₦X now" for everything still owed (or the next deadline, on older trips), or another amount (folded away). Either way the browser
 // goes to the provider's checkout, and comes back to the payment's own page.
 export function PayForm({
   groupId,
@@ -20,7 +20,7 @@ export function PayForm({
   groupId: string;
   tripId: string;
   attemptKey: string;
-  next: string; // the next instalment, formatted
+  next: string; // what to pay now, formatted
   min: string;
   max: string;
 }) {

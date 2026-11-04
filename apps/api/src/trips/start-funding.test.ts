@@ -1,6 +1,6 @@
 import type { INestApplication } from "@nestjs/common";
 import { type ApiError, type BudgetItem, type FundingPlan, type TripDetail, todayIn } from "@trip/shared";
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../db/client.js";
 import { fundingMilestones, ledgerEntries, tripBudgetItems, tripShares } from "../db/schema.js";
@@ -24,7 +24,7 @@ const inDays = (n: number) => todayIn(GROUP_TIME_ZONE, new Date(Date.now() + n *
 
 // A trip with Ada, Bola and Chidi going, a ₦250,000 budget, and (unless told otherwise)
 // a valid 40% / 100% schedule: ready to start funding.
-async function readyTrip({ withMilestones = true } = {}) {
+async function readyTrip({ withPayBy = true } = {}) {
   const { group, admin: ada, members: [bola, chidi] } = await createGroup({ baseUrl, db }, "Bola", "Chidi");
   const { body: trip } = await ada.post<TripDetail>(`/groups/${group.id}/trips`, {
     title: "Easter",
@@ -35,14 +35,7 @@ async function readyTrip({ withMilestones = true } = {}) {
   });
   const base = `/groups/${group.id}/trips/${trip.id}`;
   await ada.post(`${base}/budget`, { category: "accommodation", label: "Villa", amount: 25_000_000 });
-  if (withMilestones) {
-    await ada.put(`${base}/funding/milestones`, {
-      milestones: [
-        { label: "Deposit", dueOn: inDays(30), cumulativeBps: 4000 },
-        { label: "Balance", dueOn: inDays(60), cumulativeBps: 10_000 },
-      ],
-    });
-  }
+  if (withPayBy) await ada.put(`${base}/funding/pay-by`, { payBy: inDays(60) });
   return { tripId: trip.id, ada, bola: bola!, base, funding: `${base}/funding` };
 }
 
@@ -64,14 +57,14 @@ describe("starting funding", () => {
   });
 
   it("refuses while the plan has problems, and changes nothing", async () => {
-    const { tripId, ada, base, funding } = await readyTrip({ withMilestones: false });
+    const { tripId, ada, base, funding } = await readyTrip({ withPayBy: false });
 
     const res = await ada.post<ApiError>(`${funding}/start`);
     expect(res.status).toBe(409);
     expect(res.body).toEqual({
       error: "plan_not_ready",
       message: "Fix the funding plan before starting funding",
-      issues: { plan: ["no_milestones"] },
+      issues: { plan: ["no_pay_by"] },
     });
     expect(await frozenShares(tripId)).toEqual([]);
     expect((await ada.get<TripDetail>(base)).body.status).toBe("planning");
@@ -105,7 +98,7 @@ describe("starting funding", () => {
 });
 
 describe("once funding has started", () => {
-  it("locks the budget, split, milestones and who's going", async () => {
+  it("locks the budget, split, pay-by date and who's going", async () => {
     const { ada, base, funding } = await readyTrip();
     const { body: item } = await ada.post<BudgetItem>(`${base}/budget`, { category: "food", label: "Food", amount: 100 });
     await ada.post(`${funding}/start`);
@@ -114,7 +107,7 @@ describe("once funding has started", () => {
       await ada.post(`${base}/budget`, { category: "food", label: "More", amount: 1 }),
       await ada.patch(`${base}/budget/${item.id}`, { amount: 1 }),
       await ada.put(`${funding}/split`, { type: "equal" }),
-      await ada.put(`${funding}/milestones`, { milestones: [{ label: "All", dueOn: inDays(10), cumulativeBps: 10_000 }] }),
+      await ada.put(`${funding}/pay-by`, { payBy: inDays(10) }),
       await ada.put(`${base}/participants`, { participantIds: [ada.user.id] }),
     ];
     expect(attempts.map((r) => r.status)).toEqual([409, 409, 409, 409, 409]);
@@ -124,12 +117,9 @@ describe("once funding has started", () => {
     const { tripId, ada, funding } = await readyTrip();
     const { body: started } = await ada.post<FundingPlan>(`${funding}/start`);
 
-    // Time passes: the first deadline is now behind us. A live preview would call that a problem;
+    // Time passes: the pay-by date is now behind us. A live preview would call that a problem;
     // a plan that's already running must not.
-    await db
-      .update(fundingMilestones)
-      .set({ dueOn: inDays(-5) })
-      .where(and(eq(fundingMilestones.tripId, tripId), eq(fundingMilestones.label, "Deposit")));
+    await db.update(fundingMilestones).set({ dueOn: inDays(-5) }).where(eq(fundingMilestones.tripId, tripId));
     const { body: later } = await ada.get<FundingPlan>(funding);
     expect(later.problems).toEqual([]);
     expect(later.locked).toBe(true);

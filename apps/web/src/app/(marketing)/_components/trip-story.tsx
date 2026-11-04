@@ -1,6 +1,6 @@
 import { Reveal } from "@/components/reveal";
 import { formatNaira } from "@/lib/format";
-import { BUDGET, MEMBERS, MILESTONES, RECEIVED, SHARE, SPENT, TOTAL, TRIP } from "./example-trip";
+import { BUDGET, MEMBERS, PAY_BY, RECEIVED, SHARE, SPENT, TOTAL, TRIP } from "./example-trip";
 
 // The props for the landing page's story: each feature shown as the thing it replaces.
 
@@ -102,14 +102,10 @@ export function Receipt() {
               {MEMBERS.length} × {formatNaira(SHARE)}
             </span>
           </p>
-          {MILESTONES.map((m) => (
-            <p key={m.label} className="flex justify-between">
-              <span>
-                {m.label} {m.percent < 100 ? `${m.percent}%` : ""}
-              </span>
-              <span>due {m.due}</span>
-            </p>
-          ))}
+          <p className="flex justify-between">
+            <span>Pay by</span>
+            <span>{PAY_BY}</span>
+          </p>
           {rule}
           {MEMBERS.map((m) => (
             <p key={m.name} className="flex items-center justify-between gap-2">

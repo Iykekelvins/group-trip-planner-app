@@ -9,7 +9,7 @@ export function Spending({
   record,
 }: {
   spends: Spend[];
-  record: { groupId: string; tripId: string; held: string; milestones: { id: string; label: string }[] } | null;
+  record: { groupId: string; tripId: string; held: string } | null;
 }) {
   return (
     <section aria-labelledby="spending-heading" className="flex flex-col gap-5">

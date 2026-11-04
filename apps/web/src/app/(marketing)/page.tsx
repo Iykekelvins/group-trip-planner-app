@@ -32,8 +32,8 @@ const CHAPTERS: { id?: string; label: string; title: string; body: ReactNode; pr
     title: "Everyone pays their part. Everyone can see it.",
     body: (
       <>
-        Shares are worked out to the kobo, split equally or your own way, and spread over milestones like a deposit
-        and a balance. Pay in parts, from ₦100. Every payment, and every naira the organiser spends, goes on the
+        Shares are worked out to the kobo, split equally or your own way, with one date it&apos;s all due by. Pay in
+        as many parts as you like, from ₦100. Every payment, and every naira the organiser spends, goes on the
         record, and <strong className="font-semibold text-text">the record can&apos;t be rewritten</strong>.
       </>
     ),
@@ -52,7 +52,7 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Do I have to pay my whole share at once?",
-    a: "No. Pay in as many parts as you like, from ₦100, before each milestone's due date. Your progress updates as soon as a payment lands.",
+    a: "No. Pay in as many parts as you like, from ₦100, any time before the pay-by date. Your progress updates as soon as a payment lands.",
   },
   {
     q: "Can everyone see what's been spent?",

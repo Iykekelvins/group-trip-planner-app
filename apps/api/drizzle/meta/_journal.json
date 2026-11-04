@@ -141,6 +141,13 @@
       "when": 1793703560368,
       "tag": "0019_keen_warlock",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1793794064486,
+      "tag": "0020_one_pay_by_date",
+      "breakpoints": true
     }
   ]
 }

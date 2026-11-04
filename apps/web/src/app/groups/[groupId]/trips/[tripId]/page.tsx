@@ -19,11 +19,11 @@ import { apiAsUser, currentUser } from "@/lib/auth";
 import { formatDateRange, formatNaira } from "@/lib/format";
 import { TRIP_STATUS } from "@/lib/trip-status";
 import { Budget } from "./budget";
-import { Deadlines } from "./deadlines";
 import { DetailsForm } from "./details-form";
 import { FundingReadiness } from "./funding-readiness";
 import { GoingForm } from "./going-form";
 import { Itinerary } from "./itinerary";
+import { PayBy } from "./pay-by";
 import { Progress } from "./progress";
 import { Refunds } from "./refunds";
 import { Spending } from "./spending";
@@ -180,7 +180,6 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
                   groupId: trip.groupId,
                   tripId: trip.id,
                   held: formatNaira(progressRes.data.pot.held),
-                  milestones: progressRes.data.milestones.map((m) => ({ id: m.milestoneId, label: m.label })),
                 }
               : null
           }
@@ -274,16 +273,16 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
         />
       )}
 
-      {show("money") && planRes?.ok && (
-        <Deadlines
-          // A fresh form once the saved deadlines change.
-          key={planRes.data.milestones.map((m) => `${m.dueOn}:${m.cumulativeBps}:${m.label}`).join("|")}
+      {/* Once funding starts, the date sits in the progress card above instead. */}
+      {show("money") && planRes?.ok && !planRes.data.locked && (
+        <PayBy
+          // A fresh form once the saved date changes.
+          key={planRes.data.payBy ?? ""}
           groupId={trip.groupId}
           tripId={trip.id}
           plan={planRes.data}
-          tripStartsOn={trip.startsOn ?? ""}
+          tripStartsOn={trip.startsOn}
           canEdit={canPlan}
-          myId={me.id}
         />
       )}
 

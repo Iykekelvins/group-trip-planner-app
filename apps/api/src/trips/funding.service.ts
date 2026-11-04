@@ -4,12 +4,12 @@ import {
   type FundingPlan,
   type FundingPlanInput,
   type FundingProgress,
+  FULL_BPS,
   planFunding,
   scheduleFor,
   type TripStatus,
   todayIn,
   tripProgress,
-  type UpdateMilestones,
   type UpdateSplit,
 } from "@trip/shared";
 import { asc, eq, sql } from "drizzle-orm";
@@ -72,13 +72,12 @@ export class FundingService {
     return this.getPlan(groupId, tripId, userId);
   }
 
-  // Replaces the whole schedule (already checked as a whole by the schema).
-  async setMilestones(groupId: string, tripId: string, userId: string, input: UpdateMilestones): Promise<FundingPlan> {
+  // The one day everyone's full share is due by: stored as the trip's only milestone, at 100%.
+  // (Whether it's after today and before the trip is the plan's job: it shows as a problem.)
+  async setPayBy(groupId: string, tripId: string, userId: string, payBy: string): Promise<FundingPlan> {
     await this.trips.planningChange(groupId, tripId, userId, PLANNING, async (tx) => {
       await tx.delete(fundingMilestones).where(eq(fundingMilestones.tripId, tripId));
-      if (input.milestones.length > 0) {
-        await tx.insert(fundingMilestones).values(input.milestones.map((m) => ({ tripId, ...m })));
-      }
+      await tx.insert(fundingMilestones).values({ tripId, label: "Pay by", dueOn: payBy, cumulativeBps: FULL_BPS });
     });
     return this.getPlan(groupId, tripId, userId);
   }
@@ -184,6 +183,7 @@ export class FundingService {
       total: shares.reduce((sum, s) => sum + s.amount, 0),
       splitType: trip!.splitType,
       milestones,
+      payBy: milestones.at(-1)?.dueOn ?? null,
       shares: shares.map((s) => ({ ...s, schedule: scheduleFor(s.amount, milestones) })),
       customShares: [],
       problems: [],

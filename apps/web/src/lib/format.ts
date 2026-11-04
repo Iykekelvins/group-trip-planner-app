@@ -30,11 +30,6 @@ export function formatDay(day: string): string {
   return calendarDay.format(new Date(`${day}T00:00:00Z`));
 }
 
-/** Basis points as a percentage: 4000 -> "40%", 3333 -> "33.33%". */
-export function formatPercent(bps: number): string {
-  return `${bps / 100}%`;
-}
-
 const weekdayDay = new Intl.DateTimeFormat("en-NG", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
 /** Fri 18 Dec, for a calendar day ("2026-12-18"). Built from parts: en-NG adds a comma after the weekday. */

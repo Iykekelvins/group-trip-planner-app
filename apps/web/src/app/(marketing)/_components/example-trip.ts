@@ -27,7 +27,5 @@ export const RECEIVED = MEMBERS.reduce((sum, m) => sum + m.paid, 0);
 
 export const SPENT = { label: "Villa deposit", amount: 48_000_000 };
 
-export const MILESTONES = [
-  { label: "Deposit", percent: 40, due: "1 Nov" },
-  { label: "Balance", percent: 100, due: "1 Dec" },
-];
+// Everyone's full share is due by this day; until then they pay what they like.
+export const PAY_BY = "1 Dec";

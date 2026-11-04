@@ -4,22 +4,22 @@ import { formatNaira } from "@/lib/format";
 import { StartFundingButton } from "./start-funding";
 
 // Which part of the plan each problem belongs to, so the checklist can point at it.
-const PART: Record<FundingProblem["code"], "dates" | "budget" | "split" | "deadlines"> = {
+const PART: Record<FundingProblem["code"], "dates" | "budget" | "split" | "payBy"> = {
   no_dates: "dates",
   no_budget: "budget",
   no_participants: "split",
   custom_split_mismatch: "split",
   custom_split_outdated: "split",
-  no_milestones: "deadlines",
-  milestone_in_past: "deadlines",
-  milestone_after_trip_start: "deadlines",
+  no_pay_by: "payBy",
+  pay_by_passed: "payBy",
+  pay_by_after_trip_start: "payBy",
 };
 
 const PARTS = [
   { part: "dates", label: "Dates", heading: "details-heading" },
   { part: "budget", label: "Budget", heading: "budget-heading" },
   { part: "split", label: "Who pays what", heading: "split-heading" },
-  { part: "deadlines", label: "Deadlines", heading: "deadlines-heading" },
+  { part: "payBy", label: "Pay-by date", heading: "pay-by-heading" },
 ] as const;
 
 // The organiser's checklist before collecting money: each part of the plan, ticked or not. Funding

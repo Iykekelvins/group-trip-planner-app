@@ -227,9 +227,10 @@ describe("planFunding", () => {
     expect(plan.problems).toEqual([{ code: "custom_split_outdated" }]);
   });
 
-  it("needs a budget, people and milestones", () => {
+  it("needs a budget, people and a pay-by date", () => {
     const plan = planFunding({ ...base, total: 0, participants: [], milestones: [] });
-    expect(plan.problems.map((p) => p.code)).toEqual(["no_budget", "no_participants", "no_milestones"]);
+    expect(plan.problems.map((p) => p.code)).toEqual(["no_budget", "no_participants", "no_pay_by"]);
+    expect(plan.payBy).toBeNull();
   });
 
   it("needs the trip's dates", () => {
@@ -239,17 +240,16 @@ describe("planFunding", () => {
     expect(plan.shares.length).toBeGreaterThan(0);
   });
 
-  it("wants milestones between today and the trip's start", () => {
-    const plan = planFunding({ ...base, today: "2026-11-15", tripStartsOn: "2026-11-30" });
-    expect(plan.problems).toEqual([
-      { code: "milestone_in_past", milestoneId: "m1" },
-      { code: "milestone_after_trip_start", milestoneId: "m2" },
-    ]);
-    // A milestone due today, or on the day the trip starts, is fine.
-    expect(planFunding({ ...base, today: "2026-11-01", tripStartsOn: "2026-12-01" }).problems).toEqual([]);
+  it("wants the pay-by date between today and the trip's start", () => {
+    const payBy = (dueOn: string) => [{ id: "m1", label: "Pay by", dueOn, cumulativeBps: FULL_BPS }];
+    expect(planFunding({ ...base, milestones: payBy("2026-10-07") }).problems).toEqual([{ code: "pay_by_passed" }]);
+    expect(planFunding({ ...base, milestones: payBy("2026-12-21") }).problems).toEqual([{ code: "pay_by_after_trip_start" }]);
+    // Due today, or on the day the trip starts, is fine.
+    expect(planFunding({ ...base, milestones: payBy("2026-10-08") }).problems).toEqual([]);
+    expect(planFunding({ ...base, milestones: payBy("2026-12-20") })).toMatchObject({ problems: [], payBy: "2026-12-20" });
   });
 
-  it("still shows shares when only the milestones need fixing", () => {
+  it("still shows shares when only the pay-by date needs fixing", () => {
     const plan = planFunding({ ...base, milestones: [] });
     expect(plan.shares).toHaveLength(3);
     expect(plan.shares.every((s) => s.schedule.length === 0)).toBe(true);

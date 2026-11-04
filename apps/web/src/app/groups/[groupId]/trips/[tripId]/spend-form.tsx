@@ -15,12 +15,10 @@ export function SpendForm({
   groupId,
   tripId,
   held,
-  milestones,
 }: {
   groupId: string;
   tripId: string;
   held: string; // what the trip holds now, formatted
-  milestones: { id: string; label: string }[];
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [confirming, setConfirming] = useState<{ description: string; amount: string } | null>(null);
@@ -29,7 +27,7 @@ export function SpendForm({
     setConfirming(null);
     return result;
   }, {});
-  const v = state.values ?? { description: "", amount: "", milestoneId: "" };
+  const v = state.values ?? { description: "", amount: "" };
 
   const ask = () => {
     const form = formRef.current;
@@ -71,27 +69,6 @@ export function SpendForm({
         errors={state.issues?.amount}
         readOnly={confirming !== null}
       />
-      {milestones.length > 0 && (
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="spend-milestone" className="text-sm font-semibold">
-            Paid from which deadline&apos;s money? (optional)
-          </label>
-          <select
-            id="spend-milestone"
-            name="milestoneId"
-            defaultValue={v.milestoneId}
-            className="h-12 rounded-xl border border-border bg-surface px-3 text-base text-text outline-none transition-[border-color,box-shadow] focus:border-primary focus:ring-3 focus:ring-primary-soft"
-          >
-            <option value="">Not tied to a deadline</option>
-            {milestones.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-
       {confirming ? (
         <div className="flex flex-col gap-3 rounded-2xl bg-neutral-soft p-4 text-on-neutral-soft">
           <p className="text-sm">
