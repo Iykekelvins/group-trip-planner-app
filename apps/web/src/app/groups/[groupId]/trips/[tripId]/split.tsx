@@ -1,8 +1,8 @@
 import { type FundingPlan, type FundingProblem, type Share, splitEqually } from "@trip/shared";
 import { formatNaira } from "@/lib/format";
-import { SplitForm } from "./split-form";
+import { SplitEquallyAgain, SplitForm } from "./split-form";
 
-// The problems that are about the split. (Deadline problems belong with the deadlines.)
+// The problems that are about the split. (Pay-by problems belong with the pay-by date.)
 function splitProblem(p: FundingProblem): string | null {
   switch (p.code) {
     case "no_budget":
@@ -28,8 +28,8 @@ function startingShares(plan: FundingPlan, people: { id: string }[]): Share[] {
   return splitEqually(plan.total, people.map((p) => p.id).sort());
 }
 
-// Who pays what. Everyone sees the shares; the organiser picks equal or custom while the trip is
-// confirmed. Once funding starts the shares are frozen.
+// Who pays what. Everyone sees the shares. Equal unless the organiser sets amounts per person, while
+// the trip is being planned. Once funding starts the shares are frozen.
 export function Split({
   groupId,
   tripId,
@@ -59,7 +59,7 @@ export function Split({
             ? "Fixed when funding started."
             : plan.splitType === "equal"
               ? "The budget split equally between everyone going."
-              : "The budget split by custom amounts."}
+              : "Set per person by the organiser."}
         </p>
       </div>
 
@@ -86,16 +86,19 @@ export function Split({
           )}
         </div>
 
-        {canEdit && people.length > 0 && (
-          <SplitForm
-            groupId={groupId}
-            tripId={tripId}
-            total={plan.total}
-            splitType={plan.splitType}
-            people={people}
-            startAmounts={startAmounts}
-            myId={myId}
-          />
+        {canEdit && people.length > 0 && plan.total > 0 && (
+          <div className="flex flex-col gap-3">
+            <SplitForm
+              groupId={groupId}
+              tripId={tripId}
+              total={plan.total}
+              custom={plan.splitType === "custom"}
+              people={people}
+              startAmounts={startAmounts}
+              myId={myId}
+            />
+            {plan.splitType === "custom" && <SplitEquallyAgain groupId={groupId} tripId={tripId} />}
+          </div>
         )}
       </div>
     </section>
