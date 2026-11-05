@@ -12,7 +12,7 @@ import {
 import { CurrentUserId } from "../auth/current-user-id.decorator.js";
 import { ZodValidationPipe } from "../common/zod-validation.pipe.js";
 import { CurrentMembership } from "../groups/current-membership.decorator.js";
-import { GroupMemberGuard, type Membership } from "../groups/group-member.guard.js";
+import { GroupMemberGuard, type Membership, RequireGroupRole } from "../groups/group-member.guard.js";
 import { TripsService } from "./trips.service.js";
 
 // Trips live inside a group: only its members get past the guard.
@@ -21,7 +21,10 @@ import { TripsService } from "./trips.service.js";
 export class TripsController {
   constructor(private readonly trips: TripsService) {}
 
+  // Only the group's organisers add trips: they look after the money the group collects. A member
+  // who wants to run a trip is made an organiser first.
   @Post()
+  @RequireGroupRole("admin")
   create(
     @CurrentMembership() { groupId }: Membership,
     @CurrentUserId() userId: string,

@@ -52,7 +52,7 @@ export class GroupMemberGuard implements CanActivate {
       context.getClass(),
     ]);
     if (requiredRole === "admin" && membership.role !== "admin") {
-      throw new ForbiddenException({ error: "forbidden", message: "Only group admins can do that" } satisfies ApiError);
+      throw new ForbiddenException({ error: "forbidden", message: "Only the group's organisers can do that" } satisfies ApiError);
     }
 
     req.membership = membership;

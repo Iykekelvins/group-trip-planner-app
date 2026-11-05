@@ -80,10 +80,17 @@ async function Group({ params }: Pick<PageProps<"/groups/[groupId]">, "params">)
             </p>
           ) : (
             <>
+              {/* The group's organisers add trips (they look after the money); everyone else asks one. */}
               {tripsRes.data.length === 0 && (
-                <p className="text-muted">No trips yet. Agreed on one in your group chat? Anyone in the group can add it.</p>
+                <p className="text-muted">
+                  {isOrganiser
+                    ? "No trips yet. Agreed on one in your group chat? Add it here."
+                    : "No trips yet. Agreed on one in your group chat? Ask an organiser to add it."}
+                </p>
               )}
-              <NewTripForm groupId={group.id} open={tripsRes.data.length === 0} members={group.members} myId={me.id} />
+              {isOrganiser && (
+                <NewTripForm groupId={group.id} open={tripsRes.data.length === 0} members={group.members} myId={me.id} />
+              )}
               {tripsRes.data.length > 0 && (
                 // Two across while this column is the full width; one across once the side panel sits beside it.
                 <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-1">

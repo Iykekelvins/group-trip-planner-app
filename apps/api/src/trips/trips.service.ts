@@ -224,7 +224,7 @@ export class TripsService {
     }
   }
 
-  // Any member can create a trip the group has agreed on; they become its organiser.
+  // A group organiser adds a trip the group has agreed on; they become its organiser.
   async create(groupId: string, userId: string, input: CreateTrip): Promise<TripDetail> {
     const { participantIds, ...details } = input;
     const tripId = await this.db.transaction(async (tx) => {

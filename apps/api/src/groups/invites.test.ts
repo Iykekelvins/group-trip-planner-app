@@ -49,7 +49,7 @@ describe("creating invite links", () => {
 
     const asMember = await member.post(`/groups/${group.id}/invites`);
     expect(asMember.status).toBe(403);
-    expect(asMember.body).toEqual({ error: "forbidden", message: "Only group admins can do that" });
+    expect(asMember.body).toEqual({ error: "forbidden", message: "Only the group's organisers can do that" });
     expect((await member.del(`/groups/${group.id}/invites`)).status).toBe(403);
     expect((await outsider.post(`/groups/${group.id}/invites`)).status).toBe(404);
   });

@@ -50,7 +50,7 @@ export async function leaveGroup(groupId: string): Promise<MemberActionState> {
   redirect("/groups");
 }
 
-// Any member can add a trip the group has agreed on; they become its organiser.
+// A group organiser adds a trip the group has agreed on; they become its organiser.
 export async function createTrip(groupId: string, _prev: CreateTripState, form: FormData): Promise<CreateTripState> {
   const values = readTripFields(form);
   const picked = form.getAll("participantIds").map(String); // one entry per ticked box

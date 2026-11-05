@@ -21,13 +21,13 @@ afterAll(async () => {
 });
 
 describe("POST /groups/:groupId/trips", () => {
-  it("lets any member create a trip, and makes them its organiser", async () => {
-    const { group, members: [bola] } = await createGroup({ baseUrl, db }, "Bola");
+  it("lets a group organiser create a trip, and makes them its organiser", async () => {
+    const { group, admin: ada } = await createGroup({ baseUrl, db });
 
-    const res = await bola!.post<TripDetail>(`/groups/${group.id}/trips`, {
+    const res = await ada.post<TripDetail>(`/groups/${group.id}/trips`, {
       title: "  Zanzibar Easter  ",
       destination: "Zanzibar",
-      participantIds: [bola!.user.id],
+      participantIds: [ada.user.id],
     });
 
     expect(res.status).toBe(201);
@@ -37,10 +37,20 @@ describe("POST /groups/:groupId/trips", () => {
       destination: "Zanzibar",
       startsOn: null,
       endsOn: null,
-      organiser: { id: bola!.user.id, name: "Bola" },
+      organiser: { id: ada.user.id, name: "Ada" },
       groupId: group.id,
       isOrganiser: true,
     });
+  });
+
+  it("is for the group's organisers, not every member", async () => {
+    const { group, admin: ada, members: [bola] } = await createGroup({ baseUrl, db }, "Bola");
+    const res = await bola!.post(`/groups/${group.id}/trips`, { title: "Mine", destination: "Lagos", participantIds: [bola!.user.id] });
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: "forbidden", message: "Only the group's organisers can do that" });
+    // Made an organiser, they can.
+    await ada.post(`/groups/${group.id}/members/${bola!.user.id}/admin`);
+    expect((await newTrip(bola!, group.id)).trip.organiser.name).toBe("Bola");
   });
 
   it("validates the input", async () => {
