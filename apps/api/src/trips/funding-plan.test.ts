@@ -173,6 +173,14 @@ describe("the pay-by date", () => {
     expect(body.payBy).toBe(inDays(45));
   });
 
+  it("needs the trip's dates first", async () => {
+    const { group, admin } = await createGroup({ baseUrl, db });
+    const { base } = await newTrip(admin, group.id, { startsOn: undefined, endsOn: undefined });
+    const res = await admin.put(`${base}/funding/pay-by`, { payBy: inDays(30) });
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({ error: "no_dates", message: "Set the trip's dates first" });
+  });
+
   it("must be a date", async () => {
     const { ada, funding } = await plannedTrip();
     const res = await ada.put<ApiError>(`${funding}/pay-by`, { payBy: "soon" });

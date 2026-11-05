@@ -74,9 +74,14 @@ export class FundingService {
   }
 
   // The one day everyone's full share is due by: stored as the trip's only milestone, at 100%.
-  // (Whether it's after today and before the trip is the plan's job: it shows as a problem.)
+  // It needs the trip's dates first, since it has to fall before the trip starts. (Whether it does,
+  // and isn't already past, is the plan's job: it shows as a problem.)
   async setPayBy(groupId: string, tripId: string, userId: string, payBy: string): Promise<FundingPlan> {
     await this.trips.planningChange(groupId, tripId, userId, PLANNING, async (tx) => {
+      const [trip] = await tx.select({ startsOn: trips.startsOn }).from(trips).where(eq(trips.id, tripId));
+      if (!trip?.startsOn) {
+        throw new ConflictException({ error: "no_dates", message: "Set the trip's dates first" } satisfies ApiError);
+      }
       await tx.delete(fundingMilestones).where(eq(fundingMilestones.tripId, tripId));
       await tx.insert(fundingMilestones).values({ tripId, label: "Pay by", dueOn: payBy, cumulativeBps: FULL_BPS });
     });

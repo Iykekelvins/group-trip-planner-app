@@ -19,7 +19,7 @@ export function PayByForm({
   tripId: string;
   start: string;
   min: string;
-  max?: string;
+  max: string;
 }) {
   const [state, action, pending] = useActionState(setPayBy.bind(null, groupId, tripId), {} as PayByState);
 

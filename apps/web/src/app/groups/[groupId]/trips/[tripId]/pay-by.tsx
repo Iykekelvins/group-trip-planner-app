@@ -8,7 +8,8 @@ const GROUP_TIME_ZONE = "Africa/Lagos";
 function payByProblem(p: FundingProblem, tripStartsOn: string | null): string | null {
   switch (p.code) {
     case "no_pay_by":
-      return "No pay-by date yet.";
+      // Without the trip's dates there's nothing to pick yet: the note below says so instead.
+      return tripStartsOn ? "No pay-by date yet." : null;
     case "pay_by_passed":
       return "That date has already passed. Pick a later one.";
     case "pay_by_after_trip_start":
@@ -71,13 +72,21 @@ export function PayBy({
         </p>
       ))}
 
-      {canEdit && (
+      {!tripStartsOn && (
+        <p className="max-w-md rounded-2xl bg-warning-soft px-4 py-3 text-sm font-medium text-on-warning-soft">
+          {canEdit
+            ? "Add the trip's dates first (Add the dates, above). The pay-by date has to be before the trip starts."
+            : "The pay-by date comes once the trip's dates are set."}
+        </p>
+      )}
+
+      {canEdit && tripStartsOn && (
         <PayByForm
           groupId={groupId}
           tripId={tripId}
           start={plan.payBy ?? suggestedPayBy(tripStartsOn)}
           min={todayIn(GROUP_TIME_ZONE)}
-          max={tripStartsOn ?? undefined}
+          max={tripStartsOn}
         />
       )}
     </section>
