@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { apiAsUser } from "@/lib/auth";
 import { among, refusal } from "@/lib/refusal";
 import type { CreateTripState, InviteState, MemberActionState } from "./states";
-import { readTripFields, tripFieldsBody } from "./trip-fields";
+import { readTripFields, tripFieldsBody } from "./trip-form-data";
 
 // Every rule (organisers only, nobody leaves while money ties them to a trip, a group keeps at
 // least one organiser…) is enforced by the API. These actions pass its explanation back to show.

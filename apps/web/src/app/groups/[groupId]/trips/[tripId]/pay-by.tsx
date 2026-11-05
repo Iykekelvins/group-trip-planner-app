@@ -71,7 +71,15 @@ export function PayBy({
         </p>
       ))}
 
-      {canEdit && <PayByForm groupId={groupId} tripId={tripId} start={plan.payBy ?? suggestedPayBy(tripStartsOn)} />}
+      {canEdit && (
+        <PayByForm
+          groupId={groupId}
+          tripId={tripId}
+          start={plan.payBy ?? suggestedPayBy(tripStartsOn)}
+          min={todayIn(GROUP_TIME_ZONE)}
+          max={tripStartsOn ?? undefined}
+        />
+      )}
     </section>
   );
 }

@@ -1,10 +1,18 @@
+"use client";
+
+import { todayIn } from "@trip/shared";
+import { useState } from "react";
 import { Field } from "@/components/field";
 
 export type TripFieldValues = { title: string; destination: string; startsOn: string; endsOn: string };
 
 // Name, where and when: the same fields for creating a trip and changing it later.
 // `id` keeps the inputs' ids unique when both forms could be on one page.
+// Dates before today can't be picked, and the last day can't be before the first.
+// "Today" is where the group lives, as the API counts it.
 export function TripFields({ id, values, issues }: { id: string; values: Partial<TripFieldValues>; issues?: Record<string, string[]> }) {
+  const today = todayIn("Africa/Lagos");
+  const [startsOn, setStartsOn] = useState(values.startsOn ?? "");
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -40,25 +48,22 @@ export function TripFields({ id, values, issues }: { id: string; values: Partial
             label="First day"
             name="startsOn"
             type="date"
+            min={today}
             defaultValue={values.startsOn}
+            onChange={(e) => setStartsOn(e.currentTarget.value)}
             errors={issues?.startsOn}
           />
-          <Field id={`${id}-endsOn`} label="Last day" name="endsOn" type="date" defaultValue={values.endsOn} errors={issues?.endsOn} />
+          <Field
+            id={`${id}-endsOn`}
+            label="Last day"
+            name="endsOn"
+            type="date"
+            min={startsOn && startsOn > today ? startsOn : today}
+            defaultValue={values.endsOn}
+            errors={issues?.endsOn}
+          />
         </div>
       </fieldset>
     </>
   );
 }
-
-// The form's fields as the shared schema wants them: empty dates mean "not fixed yet".
-export function readTripFields(form: FormData): TripFieldValues {
-  const get = (key: string) => String(form.get(key) ?? "");
-  return { title: get("title"), destination: get("destination"), startsOn: get("startsOn"), endsOn: get("endsOn") };
-}
-
-export const tripFieldsBody = (v: TripFieldValues) => ({
-  title: v.title,
-  destination: v.destination,
-  startsOn: v.startsOn || undefined,
-  endsOn: v.endsOn || undefined,
-});

@@ -6,8 +6,21 @@ import { Field } from "@/components/field";
 import { setPayBy } from "./actions";
 import type { PayByState } from "./states";
 
-// The organiser picks the pay-by date (it starts from the saved one, or a suggestion).
-export function PayByForm({ groupId, tripId, start }: { groupId: string; tripId: string; start: string }) {
+// The organiser picks the pay-by date (it starts from the saved one, or a suggestion). Only days
+// from today up to the trip's first day can be picked.
+export function PayByForm({
+  groupId,
+  tripId,
+  start,
+  min,
+  max,
+}: {
+  groupId: string;
+  tripId: string;
+  start: string;
+  min: string;
+  max?: string;
+}) {
   const [state, action, pending] = useActionState(setPayBy.bind(null, groupId, tripId), {} as PayByState);
 
   return (
@@ -17,6 +30,8 @@ export function PayByForm({ groupId, tripId, start }: { groupId: string; tripId:
         label="Everything paid by"
         name="payBy"
         type="date"
+        min={min}
+        max={max}
         required
         defaultValue={state.value ?? start}
         errors={state.issues?.payBy}

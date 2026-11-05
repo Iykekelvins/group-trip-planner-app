@@ -30,7 +30,7 @@ import type {
   SpendState,
   SplitState,
 } from "./states";
-import { readTripFields, tripFieldsBody } from "../../trip-fields";
+import { readTripFields, tripFieldsBody } from "../../trip-form-data";
 
 // The API decides who may do what, and when. These actions pass its explanation back to show
 // when it says no.
