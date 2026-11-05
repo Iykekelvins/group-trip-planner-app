@@ -1,10 +1,19 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
-import type { ApiError, Budget, BudgetItem, CreateBudgetItem, TripStatus, UpdateBudgetItem } from "@trip/shared";
-import { and, asc, eq } from "drizzle-orm";
+import {
+  type ApiError,
+  type Budget,
+  type BudgetItem,
+  budgetSums,
+  budgetTotal,
+  type CreateBudgetItem,
+  type TripStatus,
+  type UpdateBudgetItem,
+} from "@trip/shared";
+import { and, asc, count, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client.js";
 import { DB } from "../db/db.module.js";
-import { tripBudgetItems } from "../db/schema.js";
+import { tripBudgetItems, tripParticipants } from "../db/schema.js";
 import { TripsService } from "./trips.service.js";
 
 // The budget can change while the trip is being planned; it locks when funding starts.
@@ -18,6 +27,7 @@ const toItem = (row: typeof tripBudgetItems.$inferSelect): BudgetItem => ({
   category: row.category,
   label: row.label,
   amount: row.amount,
+  per: row.per,
 });
 
 @Injectable()
@@ -36,10 +46,11 @@ export class BudgetService {
       .where(eq(tripBudgetItems.tripId, tripId))
       .orderBy(asc(tripBudgetItems.createdAt));
     const items = rows.map(toItem);
-    const total = items.reduce((sum, item) => sum + item.amount, 0);
-    // Each item is a safe integer, but their sum must be too, or the total isn't exact.
-    if (!Number.isSafeInteger(total)) throw new Error("Budget total is too large to represent exactly");
-    return { items, total };
+    const [{ going }] = (await this.db
+      .select({ going: count() })
+      .from(tripParticipants)
+      .where(eq(tripParticipants.tripId, tripId))) as [{ going: number }];
+    return { items, going, total: budgetTotal(budgetSums(items), going) };
   }
 
   add(groupId: string, tripId: string, userId: string, input: CreateBudgetItem): Promise<BudgetItem> {

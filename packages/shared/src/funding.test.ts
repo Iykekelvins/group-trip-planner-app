@@ -156,7 +156,8 @@ describe("planFunding", () => {
   const chidi = { userId: "c-chidi", name: "Chidi" };
 
   const base: FundingPlanInput = {
-    total: 25_000_000,
+    shared: 25_000_000,
+    each: 0,
     participants: [ada, bola, chidi],
     splitType: "equal",
     customShares: [],
@@ -178,6 +179,19 @@ describe("planFunding", () => {
       ["Chidi", 8_333_333],
     ]);
     expect(plan.shares[1]!.schedule.map((e) => e.instalment)).toEqual([3_333_333, 5_000_001]);
+  });
+
+  it("adds each-person costs in full on top of an equal part of the shared ones", () => {
+    // Villa ₦250,000 shared by 3, flights ₦180,000 each.
+    const plan = planFunding({ ...base, each: 18_000_000 });
+    expect(plan.total).toBe(25_000_000 + 3 * 18_000_000);
+    expect(plan.shares.map((s) => [s.name, s.amount])).toEqual([
+      ["Ada", 26_333_333],
+      ["Bola", 26_333_334],
+      ["Chidi", 26_333_333],
+    ]);
+    // Only each-person costs: still a budget.
+    expect(planFunding({ ...base, shared: 0, each: 100 }).problems).toEqual([]);
   });
 
   it("uses custom amounts when they add up", () => {
@@ -228,7 +242,7 @@ describe("planFunding", () => {
   });
 
   it("needs a budget, people and a pay-by date", () => {
-    const plan = planFunding({ ...base, total: 0, participants: [], milestones: [] });
+    const plan = planFunding({ ...base, shared: 0, participants: [], milestones: [] });
     expect(plan.problems.map((p) => p.code)).toEqual(["no_budget", "no_participants", "no_pay_by"]);
     expect(plan.payBy).toBeNull();
   });

@@ -8,12 +8,12 @@ const PLANNING: TripStatus[] = ["planning"];
 function note(status: TripStatus, canEdit: boolean) {
   if (status === "cancelled") return "What the trip would have cost.";
   if (!PLANNING.includes(status)) return "Fixed when funding started: this is what the group is raising.";
-  if (canEdit) return "Everything the trip costs, for the whole group. The total is what you'll raise together.";
-  return "What the trip will cost, for the whole group. The organiser keeps it up to date until funding starts.";
+  if (canEdit) return "Add each cost as you found it, for each person or the whole group. The total follows who's going.";
+  return "What the trip will cost. The organiser keeps it up to date until funding starts.";
 }
 
-// What the trip will cost, as a till receipt: one line per cost, then the total, which is what
-// the group raises. Everyone sees it; the organiser edits it until funding starts, then it's fixed.
+// What the trip will cost, as a till receipt: one line per cost (each person's, or the whole
+// group's), then the total for everyone going, which is what the group raises. Everyone sees it; the organiser edits it until funding starts, then it's fixed.
 export function Budget({
   groupId,
   tripId,
@@ -55,7 +55,10 @@ export function Budget({
                       <span className="text-[0.7rem] tracking-widest text-muted uppercase">{BUDGET_CATEGORY_LABEL[item.category]}</span>
                       <span className="font-sans font-semibold wrap-anywhere">{item.label}</span>
                     </span>
-                    <span className="tabular-nums">{formatNaira(item.amount)}</span>
+                    <span className="tabular-nums">
+                      {formatNaira(item.amount)}
+                      {item.per === "person" && <span className="text-muted"> each</span>}
+                    </span>
                     {canEdit && <RemoveBudgetItem groupId={groupId} tripId={tripId} itemId={item.id} label={item.label} />}
                   </li>
                 ))}
@@ -65,6 +68,10 @@ export function Budget({
             <p className="flex items-baseline justify-between gap-3 text-base font-bold">
               <span>Total</span>
               <span className="tabular-nums">{formatNaira(budget.total)}</span>
+            </p>
+            <p className="text-xs text-muted">
+              For {budget.going} {budget.going === 1 ? "person" : "people"} going
+              {budget.items.some((i) => i.per === "person") && ": each-person costs are counted once for everyone"}
             </p>
           </div>
         </div>

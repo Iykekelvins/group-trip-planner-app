@@ -54,7 +54,29 @@ describe("the budget", () => {
 
   it("is zero with no items", async () => {
     const { ada, budget } = await plannedTrip();
-    expect((await ada.get<Budget>(budget)).body).toEqual({ items: [], total: 0 });
+    expect((await ada.get<Budget>(budget)).body).toEqual({ items: [], going: 2, total: 0 });
+  });
+
+  it("counts each-person costs once for everyone going, and follows who's going", async () => {
+    const { ada, bola, chidi, base, budget } = await plannedTrip(); // Ada and Bola going
+    await ada.post(budget, { category: "transport", label: "Flights", amount: 18_000_000, per: "person" });
+    await ada.post(budget, { category: "accommodation", label: "Villa", amount: 60_000_000 }); // whole group, by default
+
+    const { body } = await ada.get<Budget>(budget);
+    expect(body.items.map((i) => [i.label, i.per])).toEqual([
+      ["Flights", "person"],
+      ["Villa", "group"],
+    ]);
+    expect(body).toMatchObject({ going: 2, total: 60_000_000 + 2 * 18_000_000 });
+
+    // Chidi joins: one more set of flights; the villa costs the same.
+    await ada.put(`${base}/participants`, { participantIds: [ada.user.id, bola.user.id, chidi.user.id] });
+    expect((await ada.get<Budget>(budget)).body).toMatchObject({ going: 3, total: 60_000_000 + 3 * 18_000_000 });
+  });
+
+  it("takes only 'person' or 'group'", async () => {
+    const { ada, budget } = await plannedTrip();
+    expect((await ada.post(budget, { category: "food", label: "x", amount: 100, per: "couple" })).status).toBe(400);
   });
 
   it("can be seen by every member, but only the organiser edits it", async () => {

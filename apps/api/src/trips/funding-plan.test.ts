@@ -71,6 +71,14 @@ describe("the funding plan", () => {
     expect(res.body.problems.map((p) => p.code)).toContain("no_dates");
   });
 
+  it("gives everyone each-person costs in full, and an equal part of shared ones", async () => {
+    const { ada, base, funding } = await plannedTrip(); // ₦250,000 villa, 3 going
+    await ada.post(`${base}/budget`, { category: "transport", label: "Flights", amount: 18_000_000, per: "person" });
+    const { body } = await ada.get<FundingPlan>(funding);
+    expect(body.total).toBe(25_000_000 + 3 * 18_000_000);
+    expect(body.shares.map((s) => s.amount).sort()).toEqual([26_333_333, 26_333_333, 26_333_334]);
+  });
+
   it("follows budget changes live", async () => {
     const { ada, base, funding } = await plannedTrip();
     await ada.post(`${base}/budget`, { category: "food", label: "Food", amount: 5_000_000 });

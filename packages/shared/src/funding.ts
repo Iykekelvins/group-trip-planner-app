@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { budgetTotal } from "./budget.js";
 import type { Kobo } from "./money.js";
 
 // Percentages are basis points: 1% = 100 bps, 100% = 10_000. Whole numbers, like kobo,
@@ -147,7 +148,9 @@ export type FundingPlan = {
 };
 
 export type FundingPlanInput = {
-  total: Kobo;
+  // The budget: whole-group costs (shared out) and each-person costs (paid by everyone in full).
+  shared: Kobo;
+  each: Kobo;
   participants: readonly { userId: string; name: string }[];
   splitType: SplitType;
   customShares: readonly Share[];
@@ -160,7 +163,8 @@ export type FundingPlanInput = {
 // Works out every share and schedule, and lists what blocks funding. Pure: same input, same plan.
 export function planFunding(input: FundingPlanInput): FundingPlan {
   const problems: FundingProblem[] = [];
-  if (input.total === 0) problems.push({ code: "no_budget" });
+  const total = budgetTotal(input, input.participants.length);
+  if (input.shared === 0 && input.each === 0) problems.push({ code: "no_budget" });
   if (input.participants.length === 0) problems.push({ code: "no_participants" });
 
   // Leftover kobo go to people in user-id order: stable, and doesn't favour anyone in particular.
@@ -169,7 +173,8 @@ export function planFunding(input: FundingPlanInput): FundingPlan {
   let amounts: Share[] | null = null;
   if (people.length > 0) {
     if (input.splitType === "equal") {
-      amounts = splitEqually(input.total, people.map((p) => p.userId));
+      // An equal part of the shared costs, plus every each-person cost in full.
+      amounts = splitEqually(input.shared, people.map((p) => p.userId)).map((s) => ({ ...s, amount: s.amount + input.each }));
     } else {
       const going = new Set(people.map((p) => p.userId));
       const covered = new Set(input.customShares.map((s) => s.userId));
@@ -178,7 +183,7 @@ export function planFunding(input: FundingPlanInput): FundingPlan {
         problems.push({ code: "custom_split_outdated" });
       } else {
         const sum = input.customShares.reduce((acc, s) => acc + s.amount, 0);
-        if (sum !== input.total) problems.push({ code: "custom_split_mismatch", difference: sum - input.total });
+        if (sum !== total) problems.push({ code: "custom_split_mismatch", difference: sum - total });
         else amounts = [...input.customShares];
       }
     }
@@ -203,7 +208,7 @@ export function planFunding(input: FundingPlanInput): FundingPlan {
     .sort((a, b) => a.name.localeCompare(b.name));
 
   return {
-    total: input.total,
+    total,
     splitType: input.splitType,
     milestones: [...input.milestones],
     payBy,

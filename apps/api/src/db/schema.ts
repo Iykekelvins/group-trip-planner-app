@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   BUDGET_CATEGORIES,
+  BUDGET_PER,
   GROUP_ROLES,
   PAYMENT_STATUSES,
   SPLIT_TYPES,
@@ -210,8 +211,10 @@ export const itineraryItems = pgTable(
 );
 
 export const budgetCategory = pgEnum("budget_category", BUDGET_CATEGORIES);
+export const budgetPer = pgEnum("budget_per", BUDGET_PER);
 
-// A trip's costs, line by line. Their sum is the funding target (calculated, never stored).
+// A trip's costs, line by line. With who's going, they make the funding target (calculated, never
+// stored): whole-group lines, plus each-person lines times the people going.
 export const tripBudgetItems = pgTable(
   "trip_budget_items",
   {
@@ -221,8 +224,9 @@ export const tripBudgetItems = pgTable(
       .references(() => trips.id, { onDelete: "cascade" }),
     category: budgetCategory("category").notNull(),
     label: text("label").notNull(),
-    // Kobo.
+    // Kobo: for each person going, or for the whole group, as `per` says.
     amount: bigint("amount", { mode: "number" }).notNull(),
+    per: budgetPer("per").notNull(),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

@@ -9,7 +9,8 @@ import { addBudgetItem, removeBudgetItem } from "./actions";
 import { BUDGET_CATEGORY_LABEL } from "./budget-labels";
 import type { ActionResult, BudgetItemState } from "./states";
 
-// A new line on the budget: what kind of cost, what it's for, how much (typed in naira).
+// A new line on the budget: what kind of cost, what it's for, and the price as found (in naira),
+// for each person or for the whole group. The app does the multiplying and dividing.
 export function AddBudgetItemForm({ groupId, tripId }: { groupId: string; tripId: string }) {
   const [state, action, pending] = useActionState(addBudgetItem.bind(null, groupId, tripId), {} as BudgetItemState);
   const v = state.values ?? {};
@@ -50,16 +51,36 @@ export function AddBudgetItemForm({ groupId, tripId }: { groupId: string; tripId
       />
       <Field
         id="budget-amount"
-        label="How much in total (₦)"
-        hint="For the whole group, not each person."
+        label="How much (₦)"
         name="amount"
         inputMode="decimal"
-        placeholder="720,000"
+        placeholder="180,000"
         required
         autoComplete="off"
         defaultValue={v.amount}
         errors={state.issues?.amount}
       />
+      <fieldset className="flex flex-col gap-2">
+        <legend className="sr-only">Is that price for each person or the whole group?</legend>
+        {/* Keyed like the category, so it keeps the last choice after the form resets. */}
+        <div key={v.per ?? "person"} className="flex flex-wrap gap-2">
+          {(
+            [
+              ["person", "Each person"],
+              ["group", "Whole group"],
+            ] as const
+          ).map(([value, label]) => (
+            <label
+              key={value}
+              className="flex min-h-11 cursor-pointer items-center rounded-full border-2 border-border px-4 py-1.5 font-semibold transition-colors has-checked:border-primary has-checked:bg-primary has-checked:text-on-primary has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary"
+            >
+              <input type="radio" name="per" value={value} defaultChecked={(v.per ?? "person") === value} className="sr-only" />
+              {label}
+            </label>
+          ))}
+        </div>
+        <p className="text-sm text-muted">Flights, tickets: each person. The villa, a car hire: whole group.</p>
+      </fieldset>
       {state.message && (
         <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm font-medium text-on-danger-soft">
           {state.message}

@@ -3,6 +3,7 @@ import {
   type ApiError,
   type FundingPlan,
   type FundingPlanInput,
+  budgetSums,
   type FundingProgress,
   FULL_BPS,
   planFunding,
@@ -202,7 +203,7 @@ export class FundingService {
       .where(eq(trips.id, tripId));
     if (!trip) throw tripNotFound();
     const items = await q
-      .select({ amount: tripBudgetItems.amount })
+      .select({ amount: tripBudgetItems.amount, per: tripBudgetItems.per })
       .from(tripBudgetItems)
       .where(eq(tripBudgetItems.tripId, tripId));
     const participants = await q
@@ -217,7 +218,7 @@ export class FundingService {
     const milestones = await this.loadMilestones(q, tripId);
 
     return {
-      total: items.reduce((sum, i) => sum + i.amount, 0),
+      ...budgetSums(items),
       participants,
       splitType: trip.splitType,
       customShares,

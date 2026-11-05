@@ -77,21 +77,22 @@ export async function updateGoing(groupId: string, tripId: string, _prev: GoingS
 
 // A line on the budget ("Flights", ₦180,000). The organiser's, until funding starts.
 export async function addBudgetItem(groupId: string, tripId: string, prev: BudgetItemState, form: FormData): Promise<BudgetItemState> {
-  const values = Object.fromEntries(["category", "label", "amount"].map((k) => [k, String(form.get(k) ?? "")])) as Record<
-    "category" | "label" | "amount",
+  const values = Object.fromEntries(["category", "label", "amount", "per"].map((k) => [k, String(form.get(k) ?? "")])) as Record<
+    "category" | "label" | "amount" | "per",
     string
   >;
   const amount = nairaInputToKobo(values.amount);
   if ("error" in amount) return { values, issues: { amount: [amount.error] } };
   if (amount.kobo === null) return { values, issues: { amount: ["How much?"] } };
 
-  const parsed = createBudgetItemSchema.safeParse({ category: values.category, label: values.label, amount: amount.kobo });
+  const parsed = createBudgetItemSchema.safeParse({ category: values.category, label: values.label, amount: amount.kobo, per: values.per });
   if (!parsed.success) return { values, issues: issuesByField(parsed.error.issues) };
 
   const res = await apiAsUser(`${tripPath(groupId, tripId)}/budget`, { method: "POST", body: parsed.data });
   if (!res.ok) return { values, ...refusal(res.error, "That line wasn't added. Try again.", among("label", "amount")) };
   refresh();
-  return { added: (prev.added ?? 0) + 1, values: { category: values.category } }; // keep the category for the next line
+  // Keep the kind of cost and "each / whole group" for the next line.
+  return { added: (prev.added ?? 0) + 1, values: { category: values.category, per: values.per } };
 }
 
 export async function removeBudgetItem(groupId: string, tripId: string, itemId: string): Promise<ActionResult> {

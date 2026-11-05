@@ -148,6 +148,13 @@
       "when": 1793794064486,
       "tag": "0020_one_pay_by_date",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1793892605539,
+      "tag": "0021_budget_each_or_shared",
+      "breakpoints": true
     }
   ]
 }
