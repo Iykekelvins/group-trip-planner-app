@@ -17,7 +17,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client.js";
 import { DB } from "../db/db.module.js";
-import { itineraryItems, tripParticipants, trips } from "../db/schema.js";
+import { itineraryItems, trips } from "../db/schema.js";
 import { TripsService } from "./trips.service.js";
 
 // The trip hasn't finished or been cancelled (it also needs dates: checked below).
@@ -95,21 +95,13 @@ export class ItineraryService {
     if (!row) throw itemNotFound();
   }
 
-  // Editing is for the organiser and the people going, while the trip has dates and isn't over.
+  // Editing is the organiser's, while the trip has dates and isn't over. The group agrees the plan
+  // in their chat; the organiser writes it up, so there's one plan everyone can trust.
   private async assertCanEdit(groupId: string, tripId: string, userId: string) {
     const trip = await this.trips.findInGroup(groupId, tripId, userId);
 
     if (trip.actor !== "organiser") {
-      const [going] = await this.db
-        .select({ userId: tripParticipants.userId })
-        .from(tripParticipants)
-        .where(and(eq(tripParticipants.tripId, tripId), eq(tripParticipants.userId, userId)));
-      if (!going) {
-        throw new ForbiddenException({
-          error: "forbidden",
-          message: "Only people going on the trip can edit the itinerary",
-        } satisfies ApiError);
-      }
+      throw new ForbiddenException({ error: "forbidden", message: "Only the trip's organiser can change the plan" } satisfies ApiError);
     }
 
     if (!EDITABLE.includes(trip.status)) {

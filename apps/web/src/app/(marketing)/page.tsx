@@ -23,7 +23,7 @@ const CHAPTERS: { id?: string; label: string; title: string; body: ReactNode; pr
   {
     label: "02 · The plan",
     title: "One plan, not forty screenshots.",
-    body: "Build the day-by-day itinerary and the budget together. The budget is what the trip costs, and everyone's share follows from it.",
+    body: "Agree it in the chat; the organiser writes up the days and the budget, so everyone has one plan to trust. Everyone's share follows from the budget.",
     prop: <Itinerary />,
   },
   {

@@ -35,11 +35,11 @@ async function plannedTrip() {
 
 describe("the itinerary", () => {
   it("lists items by day, all-day first, then by time", async () => {
-    const { bola, itinerary } = await plannedTrip();
-    await bola.post(itinerary, { day: "2027-04-03", time: "18:00", title: "Sunset dhow cruise" });
-    await bola.post(itinerary, { day: "2027-04-03", time: "09:30", title: "Spice farm tour", location: "Kizimbani" });
-    await bola.post(itinerary, { day: "2027-04-02", time: "14:00", title: "Land in Zanzibar" });
-    await bola.post(itinerary, { day: "2027-04-03", title: "Beach day" });
+    const { ada, bola, itinerary } = await plannedTrip();
+    await ada.post(itinerary, { day: "2027-04-03", time: "18:00", title: "Sunset dhow cruise" });
+    await ada.post(itinerary, { day: "2027-04-03", time: "09:30", title: "Spice farm tour", location: "Kizimbani" });
+    await ada.post(itinerary, { day: "2027-04-02", time: "14:00", title: "Land in Zanzibar" });
+    await ada.post(itinerary, { day: "2027-04-03", title: "Beach day" });
 
     const { body } = await bola.get<ItineraryItem[]>(itinerary);
     expect(body.map((i) => [i.day, i.time, i.title])).toEqual([
@@ -50,14 +50,21 @@ describe("the itinerary", () => {
     ]);
   });
 
-  it("can be seen by members who aren't going, but not edited by them", async () => {
-    const { ada, chidi, itinerary } = await plannedTrip();
-    await ada.post(itinerary, { day: "2027-04-02", title: "Arrive" });
+  it("is seen by the whole group, and changed only by the organiser", async () => {
+    const { ada, bola, chidi, itinerary } = await plannedTrip(); // Bola's going, Chidi isn't
+    const { body: item } = await ada.post<ItineraryItem>(itinerary, { day: "2027-04-02", title: "Arrive" });
 
-    expect((await chidi.get<ItineraryItem[]>(itinerary)).body).toHaveLength(1);
-    const res = await chidi.post(itinerary, { day: "2027-04-02", title: "Gatecrash" });
-    expect(res.status).toBe(403);
-    expect(res.body).toEqual({ error: "forbidden", message: "Only people going on the trip can edit the itinerary" });
+    for (const member of [bola, chidi]) {
+      expect((await member.get<ItineraryItem[]>(itinerary)).body).toHaveLength(1);
+      for (const res of [
+        await member.post(itinerary, { day: "2027-04-02", title: "My idea" }),
+        await member.patch(`${itinerary}/${item.id}`, { title: "Changed" }),
+        await member.del(`${itinerary}/${item.id}`),
+      ]) {
+        expect(res.status).toBe(403);
+        expect(res.body).toEqual({ error: "forbidden", message: "Only the trip's organiser can change the plan" });
+      }
+    }
   });
 
   it("only takes days within the trip", async () => {
@@ -75,23 +82,23 @@ describe("the itinerary", () => {
   });
 
   it("can be updated (including clearing a field) and deleted", async () => {
-    const { bola, itinerary } = await plannedTrip();
-    const { body: item } = await bola.post<ItineraryItem>(itinerary, {
+    const { ada, itinerary } = await plannedTrip();
+    const { body: item } = await ada.post<ItineraryItem>(itinerary, {
       day: "2027-04-03",
       time: "09:30",
       title: "Spice tour",
       location: "Kizimbani",
     });
 
-    const updated = await bola.patch<ItineraryItem>(`${itinerary}/${item.id}`, { time: null, notes: "Bring cash" });
+    const updated = await ada.patch<ItineraryItem>(`${itinerary}/${item.id}`, { time: null, notes: "Bring cash" });
     expect(updated.status).toBe(200);
     expect(updated.body).toMatchObject({ time: null, location: "Kizimbani", notes: "Bring cash" });
 
-    expect((await bola.patch(`${itinerary}/${item.id}`, { day: "2027-05-01" })).status).toBe(400);
-    expect((await bola.patch(`${itinerary}/${item.id}`, {})).status).toBe(400);
+    expect((await ada.patch(`${itinerary}/${item.id}`, { day: "2027-05-01" })).status).toBe(400);
+    expect((await ada.patch(`${itinerary}/${item.id}`, {})).status).toBe(400);
 
-    expect((await bola.del(`${itinerary}/${item.id}`)).status).toBe(204);
-    expect((await bola.get<ItineraryItem[]>(itinerary)).body).toEqual([]);
+    expect((await ada.del(`${itinerary}/${item.id}`)).status).toBe(204);
+    expect((await ada.get<ItineraryItem[]>(itinerary)).body).toEqual([]);
   });
 
   it("can't touch another trip's items through this trip's URL", async () => {

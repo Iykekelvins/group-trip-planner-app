@@ -91,10 +91,8 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
   const canRecordSpend = spendable && isGroupOrganiser;
   // The organiser's one-way moves from here (starting funding has its own form below).
   // Cancelling waits while the trip holds money: refunds come later.
-  // The organiser and the people going edit the day-by-day plan, until the trip's over (the API's rule).
-  const canEditPlan =
-    ["planning", "funding", "funded", "ongoing"].includes(trip.status) &&
-    (trip.isOrganiser || trip.participants.some((p) => p.id === me.id));
+  // The organiser writes up the day-by-day plan the group agreed, until the trip's over (the API's rule).
+  const canEditPlan = trip.isOrganiser && ["planning", "funding", "funded", "ongoing"].includes(trip.status);
   const moves = trip.isOrganiser ? availableTransitions(trip.status, "organiser") : [];
   const held = progressRes?.ok ? progressRes.data.pot.held : 0;
   const tab = resolveTab(requestedTab, trip.status);
@@ -239,8 +237,8 @@ async function Trip({ params, searchParams }: PageProps<"/groups/[groupId]/trips
           </h2>
           <p className="max-w-2xl text-muted">
             {trip.isOrganiser
-              ? "Once the dates are fixed, add them above and everyone going can plan the days here."
-              : `Once ${trip.organiser.name} adds the dates, everyone going can plan the days here.`}
+              ? "Once the dates are fixed, add them above and write up the days here."
+              : `Once ${trip.organiser.name} adds the dates, the day-by-day plan shows up here.`}
           </p>
         </section>
       )}

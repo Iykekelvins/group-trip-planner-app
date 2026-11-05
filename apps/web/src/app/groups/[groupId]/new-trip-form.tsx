@@ -31,7 +31,7 @@ export function NewTripForm({
         New trip
       </summary>
       <form action={action} className="flex flex-col gap-5 px-5 pb-5 sm:px-6 sm:pb-6">
-        <p className="text-sm text-muted">Agreed on a trip in your group chat? Put it here and plan it together. You&apos;ll organise it.</p>
+        <p className="text-sm text-muted">Agreed on a trip in your group chat? Put it here. You&apos;ll organise it: the plan and the money, with everyone able to see both.</p>
         <TripFields id="new-trip" values={state.values ?? {}} issues={state.issues} />
         <PeoplePicker
           id="new-trip-going"

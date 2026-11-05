@@ -30,7 +30,9 @@ export function Itinerary({
           The plan
         </h2>
         <p className="max-w-2xl text-muted">
-          {canEdit ? "Day by day. Anyone going can add to it." : "Day by day, as the people going have planned it."}
+          {canEdit
+            ? "Day by day, as the group agreed in your chat. Only you can change it."
+            : "Day by day, as the group agreed. The organiser keeps it up to date."}
         </p>
       </div>
 
