@@ -6,6 +6,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import {
   type ApiError,
@@ -131,6 +132,14 @@ export class ContributionsService {
       });
     } catch (error) {
       if (!(error instanceof PaymentProviderError)) throw error;
+      // No Bachs keys on this server (local dev before setup): say so, rather than blaming Bachs.
+      // (Production refuses to boot without them.)
+      if (this.provider.name === "unconfigured") {
+        throw new ServiceUnavailableException({
+          error: "payments_not_set_up",
+          message: "Payments aren't set up on this server yet: it has no Bachs keys.",
+        } satisfies ApiError);
+      }
       // The payment row stays pending without a checkout; the app retries with the same key.
       throw new BadGatewayException({
         error: "payment_provider_unavailable",

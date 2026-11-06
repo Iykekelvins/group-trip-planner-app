@@ -39,7 +39,8 @@ export function AddItineraryForm({ groupId, tripId, days }: { groupId: string; t
           </select>
           {state.issues?.day && <p className="text-sm font-medium text-danger">{state.issues.day.join(". ")}</p>}
         </div>
-        <Field id="plan-time" label="Time" hint="Blank for all day" name="time" type="time" defaultValue={v.time} errors={state.issues?.time} />
+        {/* No hint here: it would push this box below the day picker beside it. Blank means all day. */}
+        <Field id="plan-time" label="Time (optional)" name="time" type="time" defaultValue={v.time} errors={state.issues?.time} />
       </div>
       <Field
         id="plan-title"
