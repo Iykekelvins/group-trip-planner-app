@@ -72,7 +72,8 @@ export function LoginForm() {
             <Field
               label="Your name"
               name="name"
-              hint="Welcome! You're new here: what should your group call you?"
+              hint="Welcome! You're new here. Use your full name, so friends can tell you apart."
+              placeholder="Tobi Adeyemi"
               autoComplete="name"
               maxLength={80}
               required
