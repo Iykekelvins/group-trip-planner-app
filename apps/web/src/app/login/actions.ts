@@ -1,6 +1,6 @@
 "use server";
 
-import { issuesByField, type RequestCodeResponse, requestCodeSchema, verifyCodeSchema, type VerifyCodeResponse } from "@trip/shared";
+import { type GroupSummary, issuesByField, type RequestCodeResponse, requestCodeSchema, verifyCodeSchema, type VerifyCodeResponse } from "@trip/shared";
 import { redirect } from "next/navigation";
 import { api } from "@/lib/api";
 import { among, refusal } from "@/lib/refusal";
@@ -43,6 +43,17 @@ async function verify(prev: LoginState, form: FormData): Promise<LoginState> {
   }
 
   await saveSession(res.data);
-  // Back to where they were headed (an invite link, say), if that's somewhere on this site.
-  redirect(safeNext(form.get("next")) ?? "/groups");
+  const next = safeNext(form.get("next"));
+
+  // They came from an invite's Join button: they've already said they want in, so join now and open
+  // the group, rather than showing the invite again for a second tap. If that fails (the link has
+  // expired or been turned off since), the invite page explains why.
+  const invite = next?.match(/^\/invite\/([^/?#]+)$/);
+  if (invite) {
+    const joined = await api<GroupSummary>(`/invites/${invite[1]}/accept`, { method: "POST", token: res.data.accessToken });
+    if (joined.ok) redirect(`/groups/${joined.data.id}`);
+  }
+
+  // Back to where they were headed, if that's somewhere on this site.
+  redirect(next ?? "/groups");
 }
