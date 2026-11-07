@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from "@nestjs/common";
@@ -42,6 +43,8 @@ const conflict = (error: string, message: string) => new ConflictException({ err
 
 @Injectable()
 export class ContributionsService {
+  private readonly logger = new Logger(ContributionsService.name);
+
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
@@ -132,6 +135,9 @@ export class ContributionsService {
       });
     } catch (error) {
       if (!(error instanceof PaymentProviderError)) throw error;
+      // The member sees a short message; the reason (Bachs' status and answer, never the key) goes
+      // in the server log, so a refused payment can be diagnosed.
+      this.logger.warn(`Checkout failed for payment ${payment.id}: ${error.message}`);
       // No Bachs keys on this server (local dev before setup): say so, rather than blaming Bachs.
       // (Production refuses to boot without them.)
       if (this.provider.name === "unconfigured") {
