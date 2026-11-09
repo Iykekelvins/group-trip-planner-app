@@ -23,7 +23,8 @@ export function StartFundingButton({ groupId, tripId, total, ready }: { groupId:
       {!ready ? null : confirming ? (
         <form action={action} className="flex flex-col gap-3 rounded-2xl bg-neutral-soft p-4 text-on-neutral-soft">
           <p className="text-sm">
-            Start collecting {total}? Everyone&apos;s share, the budget and the deadlines are fixed from now on. There&apos;s
+            Start collecting {total}? Who&apos;s going, everyone&apos;s share, the budget and the pay-by date are fixed from now
+            on. There&apos;s
             no going back to planning: after this the trip can only be cancelled.
           </p>
           <div className="flex flex-wrap gap-2">
