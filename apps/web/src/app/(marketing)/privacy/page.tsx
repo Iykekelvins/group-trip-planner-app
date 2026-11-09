@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Stamp } from "@/components/stamp";
-import { CONTACT_EMAIL, SITE_NAME } from "@/lib/site";
+import { CONTACT_EMAIL, MONEY_HOLDER, SITE_NAME } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Privacy",
@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 // Plain-language and specific to what the app actually does. Update it (and the date) whenever
 // what's collected, who it's shared with, or how long it's kept changes.
-const UPDATED = "9 October 2026";
+const UPDATED = "9 November 2026";
 
 function Section({ n, title, children }: { n: number; title: string; children: ReactNode }) {
   return (
@@ -117,7 +117,8 @@ export default function PrivacyPage() {
         <p>
           Payments are processed by <strong>Bachs</strong>. You enter your card or bank details on Bachs&apos; own
           payment page: we never see or store them. Bachs tells us whether a payment succeeded and how much it was for,
-          and handles the details you give it under its own privacy policy.
+          and handles the details you give it under its own privacy policy. The money goes into {MONEY_HOLDER}&apos;s
+          Bachs account, which pays for the trip&apos;s bookings.
         </p>
       </Section>
 

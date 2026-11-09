@@ -31,7 +31,7 @@ export default function MarketingLayout({ children }: LayoutProps<"/">) {
           </nav>
           {/* /groups sends logged-out visitors to /login, and takes logged-in ones straight in. */}
           <Link href="/groups" className={buttonStyles({ size: "sm" })}>
-            Get started
+            Log in
           </Link>
         </div>
       </header>

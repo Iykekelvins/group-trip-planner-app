@@ -11,5 +11,9 @@ export const TAGLINE = "Plan the trip. Fund it together.";
 export const DESCRIPTION =
   "Agreed on a trip with your friends? Plan the days, set the budget and pay your share in steps. Everyone sees who's paid and where the money goes.";
 
-// Where privacy questions and deletion requests go (shown on /privacy).
+// Where privacy questions, money questions and deletion requests go (shown on /privacy and the FAQ).
 export const CONTACT_EMAIL = "kelvinochubili@gmail.com";
+
+// Who holds the money: every payment lands in this person's Bachs account (see the FAQ). Groups are
+// invite-only for that reason (the API's GROUP_CREATORS).
+export const MONEY_HOLDER = "Kelvin";

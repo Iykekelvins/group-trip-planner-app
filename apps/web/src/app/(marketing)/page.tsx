@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { buttonStyles } from "@/components/button-styles";
 import { Reveal } from "@/components/reveal";
 import { Stamp } from "@/components/stamp";
+import { CONTACT_EMAIL, MONEY_HOLDER } from "@/lib/site";
 import { BoardingPass } from "./_components/boarding-pass";
 import { GroupChat, Itinerary, Receipt } from "./_components/trip-story";
 
@@ -17,7 +18,7 @@ const CHAPTERS: { id?: string; label: string; title: string; body: ReactNode; pr
   {
     label: "01 · The group chat",
     title: "It starts where it always does.",
-    body: "Agree on where and when in the chat, like you always do. Then turn it into a group in a minute and share an invite link. Links expire, so old ones can't be passed around.",
+    body: "Agree on where and when in the chat, like you always do. Then the organiser turns it into a group and shares an invite link. Links expire, so old ones can't be passed around.",
     prop: <GroupChat />,
   },
   {
@@ -43,12 +44,16 @@ const CHAPTERS: { id?: string; label: string; title: string; body: ReactNode; pr
 
 const FAQ: { q: string; a: string }[] = [
   {
-    q: "Who receives the money?",
-    a: "The group's organiser. Payments are processed by Bachs and go to the organiser, who books the flights, the stay and the rest, and records each spend in the app for everyone to see.",
+    q: "Who holds the money?",
+    a: `${MONEY_HOLDER}, who runs Group Trips. Payments are processed by Bachs and go into ${MONEY_HOLDER}'s Bachs account, which pays for the bookings: the flights, the stay and the rest. Every spend is recorded in the app for everyone to see.`,
   },
   {
     q: "Who is Group Trips for?",
-    a: "Friends who trust each other. The organiser holds the money and makes the bookings, so plan with people you know.",
+    a: `Friends who travel together and trust each other, since one person holds the money. It's invite-only for now: you join through a friend's invite link.`,
+  },
+  {
+    q: "What if a trip is cancelled, or there's money left over?",
+    a: "Everyone is paid back what they put in, by bank transfer, and each refund is recorded in the app. A trip can't be cancelled until everyone has been paid back. Money left over after a trip is paid back the same way.",
   },
   {
     q: "Do I have to pay my whole share at once?",
@@ -61,6 +66,10 @@ const FAQ: { q: string; a: string }[] = [
   {
     q: "Do I need to install an app?",
     a: "No. Group Trips works in your phone's browser or on a computer. On your phone you can add it to your home screen for one-tap access.",
+  },
+  {
+    q: "Who do I ask about my money?",
+    a: `Email ${MONEY_HOLDER} at ${CONTACT_EMAIL}. Your payments and the trip's spending are also in the app, on the trip's Money tab.`,
   },
 ];
 
@@ -89,7 +98,7 @@ export default function LandingPage() {
           </p>
           <div className="flex flex-col gap-3 motion-safe:animate-rise sm:flex-row" style={rise(240)}>
             <Link href="/groups" className={buttonStyles()}>
-              Start planning <ArrowRight size={18} aria-hidden="true" />
+              Log in <ArrowRight size={18} aria-hidden="true" />
             </Link>
             <Link href="#the-trip" className={buttonStyles({ variant: "outline" })}>
               Follow a trip
@@ -161,10 +170,10 @@ export default function LandingPage() {
               Funded
             </Stamp>
             <h2 className={`${display} text-5xl leading-none font-semibold`}>Where are you all going next?</h2>
-            <p className="text-lg opacity-85">Start a group in a minute. It&apos;s free to plan.</p>
+            <p className="text-lg opacity-85">Invite-only for now: a friend&apos;s invite link gets you in.</p>
           </div>
           <Link href="/groups" className={buttonStyles({ variant: "accent", className: "w-full shrink-0 md:w-auto" })}>
-            Start planning <ArrowRight size={18} aria-hidden="true" />
+            Log in <ArrowRight size={18} aria-hidden="true" />
           </Link>
         </Reveal>
       </section>
