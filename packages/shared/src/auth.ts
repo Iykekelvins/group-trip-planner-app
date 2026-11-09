@@ -23,3 +23,5 @@ export type RequestCodeResponse = { status: "sent"; demoCode?: string };
 export type AuthTokens = { accessToken: string; refreshToken: string };
 export type AuthUser = { id: string; name: string; email: string | null };
 export type VerifyCodeResponse = AuthTokens & { user: AuthUser };
+// GET /me: the user, plus whether they may start groups (invite-only: see GROUP_CREATORS in the API).
+export type Me = AuthUser & { canCreateGroups: boolean };

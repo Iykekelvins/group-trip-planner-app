@@ -52,6 +52,13 @@ const envSchema = z
       .trim()
       .regex(/^([^<>]+<[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+>|[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+)$/, 'Use "Name <address@domain>" or just the address')
       .optional(),
+    // Who may start a group: comma-separated emails. Every payment goes to one Bachs account, so
+    // groups are invite-only. Unset = anyone (local dev only); production refuses to boot without it.
+    GROUP_CREATORS: z
+      .string()
+      .transform((list) => list.split(",").map((email) => email.trim().toLowerCase()).filter(Boolean))
+      .pipe(z.array(z.email("Use email addresses, separated by commas")).min(1, "Name at least one email"))
+      .optional(),
     // Signs access tokens. Anyone holding it can forge a login as any user.
     JWT_SECRET: z.string().trim().min(32, "Use at least 32 random characters"),
   })
@@ -69,6 +76,11 @@ const envSchema = z
       if (env.EMAIL_MODE === "demo") {
         // Demo mode hands the code to whoever asks, and production holds real money.
         ctx.addIssue({ code: "custom", path: ["EMAIL_MODE"], message: "Production needs a real email sender (resend)" });
+      }
+      if (!env.GROUP_CREATORS) {
+        // Without the list anyone could start a group, and their members' money would land in an
+        // account they can't reach.
+        ctx.addIssue({ code: "custom", path: ["GROUP_CREATORS"], message: "Production needs the emails allowed to start groups" });
       }
       if (!env.WEB_URL.startsWith("https://")) {
         ctx.addIssue({ code: "custom", path: ["WEB_URL"], message: "Production needs an https web address" });

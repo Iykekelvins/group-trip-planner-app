@@ -1,7 +1,7 @@
 import type { GroupSummary } from "@trip/shared";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { apiAsUser } from "@/lib/auth";
+import { apiAsUser, currentUser } from "@/lib/auth";
 import { GroupTicket } from "./group-ticket";
 import { NewGroupForm } from "./new-group-form";
 
@@ -25,7 +25,7 @@ export default function GroupsPage() {
 }
 
 async function GroupList() {
-  const res = await apiAsUser<GroupSummary[]>("/groups");
+  const [res, me] = await Promise.all([apiAsUser<GroupSummary[]>("/groups"), currentUser()]);
   if (!res.ok) {
     return (
       <p role="alert" className="rounded-2xl bg-danger-soft px-5 py-4 font-medium text-on-danger-soft">
@@ -40,11 +40,14 @@ async function GroupList() {
       {groups.length === 0 && (
         <div className="flex flex-col gap-3 md:col-span-2">
           <p className="text-lg text-muted">
-            No groups yet. Start one for the people you travel with, then invite them with a link.
+            {me.canCreateGroups
+              ? "No groups yet. Start one for the people you travel with, then invite them with a link."
+              : "No groups yet. Got an invite link from a friend? Open it to join their group."}
           </p>
         </div>
       )}
-      <NewGroupForm first={groups.length === 0} />
+      {/* Groups are invite-only (the API's GROUP_CREATORS): only those on the list can start one. */}
+      {me.canCreateGroups && <NewGroupForm first={groups.length === 0} />}
       {groups.map((g) => (
         <GroupTicket key={g.id} group={g} />
       ))}

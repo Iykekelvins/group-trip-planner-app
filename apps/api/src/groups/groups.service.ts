@@ -1,20 +1,32 @@
-import { Inject, Injectable } from "@nestjs/common";
-import type { GroupDetail, GroupSummary } from "@trip/shared";
+import { ForbiddenException, Inject, Injectable } from "@nestjs/common";
+import type { ApiError, GroupDetail, GroupSummary } from "@trip/shared";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { DB } from "../db/db.module.js";
 import { groupMembers, groups, users } from "../db/schema.js";
+import { GROUP_CREATORS, type GroupCreators, mayCreateGroups } from "./group-creators.js";
 import type { Membership } from "./group-member.guard.js";
 
 const memberCount = sql<number>`(select count(*) from ${groupMembers} where ${groupMembers.groupId} = ${groups.id})::int`;
 
 @Injectable()
 export class GroupsService {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Inject(GROUP_CREATORS) private readonly creators: GroupCreators,
+  ) {}
 
   // The creator becomes the group's first admin, in the same transaction:
   // a group can never exist without someone able to manage it.
+  // Invite-only: only the emails in GROUP_CREATORS may start one; everyone else joins by invite.
   async create(userId: string, name: string): Promise<GroupSummary> {
+    const [me] = await this.db.select({ email: users.email }).from(users).where(eq(users.id, userId));
+    if (!mayCreateGroups(this.creators, me?.email ?? null)) {
+      throw new ForbiddenException({
+        error: "groups_invite_only",
+        message: "Groups are invite-only for now. Ask a friend for an invite link.",
+      } satisfies ApiError);
+    }
     return this.db.transaction(async (tx) => {
       const [group] = await tx.insert(groups).values({ name, createdBy: userId }).returning();
       await tx.insert(groupMembers).values({ groupId: group!.id, userId, role: "admin" });

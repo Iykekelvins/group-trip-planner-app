@@ -1,6 +1,7 @@
 import "server-only";
-import type { AuthUser } from "@trip/shared";
+import type { Me } from "@trip/shared";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { api, type ApiResult } from "./api";
 import { accessToken } from "./session";
 
@@ -18,8 +19,9 @@ export async function apiAsUser<T>(path: string, options: Omit<NonNullable<Optio
 }
 
 // The logged-in user, or a redirect to /login. Reads cookies, so call it inside a Suspense boundary.
-export async function currentUser(): Promise<AuthUser> {
-  const me = await apiAsUser<AuthUser>("/me");
+// cache(): the layout and the page both ask, but it's one /me request per page load.
+export const currentUser = cache(async (): Promise<Me> => {
+  const me = await apiAsUser<Me>("/me");
   if (!me.ok) throw new Error(me.error.message ?? "Couldn't load your account");
   return me.data;
-}
+});

@@ -16,6 +16,7 @@ import {
   type WebhookHeaders,
 } from "../payments/payment-provider.js";
 import { env } from "../env.js";
+import { GROUP_CREATORS, type GroupCreators } from "../groups/group-creators.js";
 import type { Db } from "../db/client.js";
 import { DB } from "../db/db.module.js";
 
@@ -74,12 +75,16 @@ type Options = {
   loginCodeLimits?: RateLimit[];
   // Demo mode: the code comes back in the response (EMAIL_MODE=demo).
   demoCodes?: boolean;
+  // Who may start groups. Anyone by default (most tests create their own); the invite-only test
+  // passes a list.
+  groupCreators?: GroupCreators;
 };
 
 // Boots the real app on a random free port, so tests send real HTTP requests
 // through routing, pipes, guards and the error filter, exactly like production.
-// Only the mailer, the payment provider and (by default) rate limits are swapped out.
-export async function startTestApp({ loginCodeLimits = [], demoCodes = false }: Options = {}) {
+// Only the mailer, the payment provider and (by default) rate limits and who may start groups are
+// swapped out.
+export async function startTestApp({ loginCodeLimits = [], demoCodes = false, groupCreators = null }: Options = {}) {
   const mailer = new CapturingMailer(demoCodes);
   const payments = new FakePaymentProvider();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
@@ -89,6 +94,8 @@ export async function startTestApp({ loginCodeLimits = [], demoCodes = false }: 
     .useValue(loginCodeLimits)
     .overrideProvider(PAYMENT_PROVIDER)
     .useValue(payments)
+    .overrideProvider(GROUP_CREATORS)
+    .useValue(groupCreators)
     .compile();
 
   const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false, rawBody: true });
