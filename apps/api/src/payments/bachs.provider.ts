@@ -31,6 +31,9 @@ const collectionSucceeded = z.object({
   amount: z.string(),
   currency: z.string(),
   processing_fee: z.string().nullable().optional(),
+  // "customer" when the payer paid the fee on top (then `amount` includes it, and processing_fee
+  // may be null); "merchant" when it comes out of what we receive.
+  fee_bearer: z.string().nullable().optional(),
   // Only on OVERPAID: what actually arrived.
   received_amount: z.string().optional(),
   metadata,
@@ -39,7 +42,9 @@ const collectionUnderpaid = z.object({
   charge_id: z.string().nullable().optional(),
   reference,
   amount_paid: z.string(),
+  amount_expected: z.string().nullable().optional(),
   currency: z.string(),
+  fee_bearer: z.string().nullable().optional(),
   metadata,
 });
 const referenceOnly = z.object({ reference, metadata });
@@ -135,6 +140,9 @@ export class BachsProvider implements PaymentProvider {
             amountPaid: decimalToKobo(arrived),
             currency: d.currency,
             fee: d.processing_fee ? decimalToKobo(d.processing_fee) : null,
+            customerPaidFee: d.fee_bearer === "customer",
+            // What the payer was asked for: with a customer-paid fee, our amount plus the fee.
+            amountCharged: decimalToKobo(d.amount),
           };
         }
         case "collection.underpaid": {
@@ -150,6 +158,8 @@ export class BachsProvider implements PaymentProvider {
             amountPaid: decimalToKobo(d.amount_paid),
             currency: d.currency,
             fee: null,
+            customerPaidFee: d.fee_bearer === "customer",
+            amountCharged: d.amount_expected ? decimalToKobo(d.amount_expected) : null,
           };
         }
         case "collection.failed":

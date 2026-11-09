@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
-import type { Contribution } from "@trip/shared";
+import type { Contribution, Refund } from "@trip/shared";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../db/client.js";
@@ -100,6 +100,49 @@ describe("a successful payment", () => {
     await deliver(bachsEvents.succeeded(paymentId, "50000.00"));
     expect((await paymentRow(paymentId)).status).toBe("succeeded");
     expect(await entriesFor(paymentId)).toContainEqual({ kind: "contribution", amount: 5_000_000 });
+  });
+});
+
+describe("when the payer pays Bachs' fee on top", () => {
+  // Bachs reports the total charged (our ₦50,000 plus a ₦750 fee) and no fee amount.
+  it("counts only what they meant to pay, and the trip carries no fee", async () => {
+    const paymentId = await pendingPayment();
+    await deliver(bachsEvents.succeeded(paymentId, "50750.00", { fee: null, feeBearer: "customer" }));
+
+    expect(await entriesFor(paymentId)).toEqual([{ kind: "contribution", amount: 5_000_000 }]);
+    expect(await paymentRow(paymentId)).toMatchObject({ status: "succeeded", amountPaid: 5_000_000, fee: 75_000 });
+  });
+
+  it("takes the fee off an over- or underpayment too", async () => {
+    const over = await pendingPayment();
+    await deliver(bachsEvents.succeeded(over, "50750.00", { fee: null, feeBearer: "customer", status: "OVERPAID", received: "52750.00" }));
+    expect(await entriesFor(over)).toEqual([{ kind: "contribution", amount: 5_200_000 }]);
+
+    const under = await pendingPayment();
+    await deliver(bachsEvents.underpaid(under, "30750.00", "50750.00", "customer"));
+    expect(await entriesFor(under)).toEqual([{ kind: "contribution", amount: 3_000_000 }]);
+  });
+
+  it("lets everyone be refunded in full, in any order", async () => {
+    const { people, base, tripId } = await createFundingTrip({ baseUrl, db }, { Ada: 8_000_000, Bola: 8_000_000, Chidi: 8_000_000 });
+    const [ada, bola, chidi] = [people.Ada!, people.Bola!, people.Chidi!];
+    // Different amounts and fees for each: ₦80,000 by card (2%), ₦30,000 + ₦50,000 by transfer (1.5%).
+    const pay = async (who: typeof ada, amount: number, charged: string) => {
+      const { body } = await who.post<Contribution>(`${base}/contributions`, { amount }, { "Idempotency-Key": randomUUID() });
+      await deliver(bachsEvents.succeeded(body.paymentId, charged, { fee: null, feeBearer: "customer" }));
+    };
+    await pay(ada, 8_000_000, "81600.00");
+    await pay(bola, 3_000_000, "30450.00");
+    await pay(bola, 5_000_000, "50750.00");
+    await pay(chidi, 8_000_000, "81600.00");
+
+    for (const who of [bola, chidi, ada]) {
+      const res = await ada.post<Refund>(`${base}/refunds`, { userId: who.user.id, amount: 8_000_000 });
+      expect(res.status).toBe(201);
+    }
+    // Everyone got back exactly what they put toward the trip, and it's left holding nothing.
+    const left = await db.select({ amount: ledgerEntries.amount }).from(ledgerEntries).where(eq(ledgerEntries.tripId, tripId));
+    expect(left.reduce((sum, e) => sum + e.amount, 0)).toBe(0);
   });
 });
 

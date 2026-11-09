@@ -91,18 +91,28 @@ export class WebhooksService {
     // "succeeded" for the same charge), the first credit stands and nothing below changes, so the
     // payment row can never disagree with the ledger. A second payment for the balance is the way
     // to pay more.
+    // Who paid Bachs' fee decides what counts. Fee on top (the payer paid it): what arrived includes
+    // the fee, which never reaches the trip, so the share gets what arrived minus the fee (normally
+    // exactly what they meant to pay), and the trip has no fee to carry. Fee taken from what we
+    // receive: the share gets everything they paid, and the trip carries the fee as its own entry.
+    const { credit, fee, tripPaysFee } = this.creditFor(event, payment.amountRequested);
+    if (credit <= 0) {
+      this.logger.warn(`Webhook ${event.eventId}: nothing to credit after the fee (paid ${event.amountPaid}, fee ${fee})`);
+      return "unchanged";
+    }
     const [credited] = await tx
       .insert(ledgerEntries)
-      .values({ tripId: payment.tripId, userId: payment.userId, kind: "contribution", amount: event.amountPaid, paymentId: payment.id })
+      .values({ tripId: payment.tripId, userId: payment.userId, kind: "contribution", amount: credit, paymentId: payment.id })
       .onConflictDoNothing()
       .returning({ id: ledgerEntries.id });
     if (!credited) return "already_credited";
 
-    // The provider's cut, as its own (negative) entry: the trip's pot is what actually arrived net.
-    if (event.fee && event.fee > 0) {
+    // The provider's cut, when it came out of what we received: its own (negative) entry, so the
+    // trip's pot is what actually arrived net.
+    if (tripPaysFee && fee && fee > 0) {
       await tx
         .insert(ledgerEntries)
-        .values({ tripId: payment.tripId, kind: "processing_fee", amount: -event.fee, paymentId: payment.id });
+        .values({ tripId: payment.tripId, kind: "processing_fee", amount: -fee, paymentId: payment.id });
     }
 
     // Money wins: a success counts even if the checkout was already marked expired or failed.
@@ -110,8 +120,9 @@ export class WebhooksService {
       .update(payments)
       .set({
         status: "succeeded",
-        amountPaid: event.amountPaid,
-        fee: event.fee,
+        // What counts toward the share (the ledger's credit), and Bachs' fee whoever paid it.
+        amountPaid: credit,
+        fee,
         providerPaymentId: event.providerPaymentId,
         completedAt: new Date(),
       })
@@ -119,6 +130,23 @@ export class WebhooksService {
 
     if (trip?.status === "funding") await this.markFundedIfComplete(tx, payment.tripId);
     return "credited";
+  }
+
+  // How much of a payment counts toward the payer's share, and who carries Bachs' fee (see apply).
+  private creditFor(
+    event: Extract<PaymentEvent, { kind: "payment_succeeded" }>,
+    amountRequested: number,
+  ): { credit: number; fee: number | null; tripPaysFee: boolean } {
+    if (!event.customerPaidFee) return { credit: event.amountPaid, fee: event.fee, tripPaysFee: true };
+    // Bachs doesn't report a customer-paid fee (processing_fee is null): it's what the payer was
+    // asked for beyond our amount. Without that total nothing tells fee from payment, so all of it
+    // is credited and flagged for a human to check.
+    if (event.amountCharged === null) {
+      this.logger.warn(`Webhook ${event.eventId}: customer paid the fee, but the total charged is missing; credited all of it`);
+      return { credit: event.amountPaid, fee: null, tripPaysFee: false };
+    }
+    const fee = Math.max(0, event.amountCharged - amountRequested);
+    return { credit: event.amountPaid - fee, fee, tripPaysFee: false };
   }
 
   // The app (the "system" actor) moves a trip to "funded" once every person has paid their full

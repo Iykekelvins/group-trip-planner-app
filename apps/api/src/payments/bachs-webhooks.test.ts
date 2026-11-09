@@ -83,6 +83,18 @@ describe("translating events", () => {
     });
   });
 
+  it("says when the payer paid the fee on top, and what they were charged", () => {
+    // As Bachs sent it in sandbox: the total charged as `amount`, no processing_fee.
+    const event = bachsEvents.succeeded("pay_1", "10150.00", { fee: null, feeBearer: "customer" });
+    expect(parse(event)).toMatchObject({ customerPaidFee: true, amountCharged: 1_015_000, amountPaid: 1_015_000, fee: null });
+    expect(parse(bachsEvents.underpaid("pay_1", "5000.00", "10150.00", "customer"))).toMatchObject({
+      customerPaidFee: true,
+      amountCharged: 1_015_000,
+      amountPaid: 500_000,
+    });
+    expect(parse(bachsEvents.succeeded("pay_1", "10000.00"))).toMatchObject({ customerPaidFee: false });
+  });
+
   it("allows a fee that isn't settled yet", () => {
     expect(parse(bachsEvents.succeeded("pay_1", "100.00", { fee: null }))).toMatchObject({ fee: null });
   });

@@ -53,7 +53,7 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "What if a trip is cancelled, or there's money left over?",
-    a: "Everyone is paid back what they put in, by bank transfer, and each refund is recorded in the app. A trip can't be cancelled until everyone has been paid back. Money left over after a trip is paid back the same way.",
+    a: "Everyone is paid back what they put towards the trip, by bank transfer, and each refund is recorded in the app. (Bachs' small fee, added on top when you paid, isn't refundable.) A trip can't be cancelled until everyone has been paid back. Money left over after a trip is paid back the same way.",
   },
   {
     q: "Do I have to pay my whole share at once?",

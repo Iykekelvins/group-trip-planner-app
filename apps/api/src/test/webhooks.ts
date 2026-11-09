@@ -14,7 +14,11 @@ export function signedDelivery(event: object, secret: string, now: Date = new Da
 
 // Event payloads shaped like Bachs' documented examples (only the fields we read, plus a few others).
 export const bachsEvents = {
-  succeeded: (reference: string, amount: string, opts: { fee?: string | null; status?: string; received?: string; currency?: string } = {}) => ({
+  succeeded: (
+    reference: string,
+    amount: string,
+    opts: { fee?: string | null; status?: string; received?: string; currency?: string; feeBearer?: "merchant" | "customer" } = {},
+  ) => ({
     id: `evt_${randomUUID()}`,
     type: "collection.succeeded",
     created_at: new Date().toISOString(),
@@ -30,15 +34,24 @@ export const bachsEvents = {
       settlement_currency: "NGN",
       processing_fee: opts.fee === undefined ? "150.00" : opts.fee,
       processing_fee_currency: "NGN",
-      fee_bearer: "merchant",
+      fee_bearer: opts.feeBearer ?? "merchant",
       ...(opts.received && { received_amount: opts.received, expected_amount: amount }),
       metadata: { payment_id: reference },
     },
   }),
-  underpaid: (reference: string, paid: string, expected: string) => ({
+  underpaid: (reference: string, paid: string, expected: string, feeBearer: "merchant" | "customer" = "merchant") => ({
     id: `evt_${randomUUID()}`,
     type: "collection.underpaid",
-    data: { charge_id: `ch_${randomUUID()}`, reference, amount_paid: paid, amount_expected: expected, currency: "NGN", status: "UNDERPAID", metadata: {} },
+    data: {
+      charge_id: `ch_${randomUUID()}`,
+      reference,
+      amount_paid: paid,
+      amount_expected: expected,
+      currency: "NGN",
+      status: "UNDERPAID",
+      fee_bearer: feeBearer,
+      metadata: {},
+    },
   }),
   failed: (reference: string) => ({ id: `evt_${randomUUID()}`, type: "collection.failed", data: { reference, metadata: {} } }),
   expired: (reference: string) => ({

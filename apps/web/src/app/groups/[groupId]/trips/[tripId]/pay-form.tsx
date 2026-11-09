@@ -34,6 +34,9 @@ export function PayForm({
           {pending ? "Opening checkout…" : `Pay ${next} now`}
         </button>
       </form>
+      {/* The payer pays Bachs' fee (its "customer pays fee" setting), so the whole amount reaches
+          the trip. Bachs' rates for Nigerian payments: keep in step with docs.bachs.io/for-you/fees. */}
+      <p className="text-sm text-muted">Bachs adds its fee on top at checkout: 1.5% by bank transfer (at most ₦2,000), 2% by card.</p>
 
       <details className="group" open={Boolean(state.issues?.amount || state.values?.amount)}>
         <summary className="cursor-pointer text-sm text-muted underline underline-offset-4 hover:text-text">Pay a different amount</summary>

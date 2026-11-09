@@ -30,6 +30,11 @@ export type PaymentEvent = { eventId: string; type: string } & (
       currency: string;
       // The provider's cut. Null when the provider hasn't settled on it yet.
       fee: Kobo | null;
+      // The payer paid the fee on top of what we asked for (Bachs' "customer pays fee" setting).
+      // amountPaid then includes it, and amountCharged (the total the payer was asked for: our
+      // amount plus the fee) shows how much of it was fee. Null when the provider didn't say.
+      customerPaidFee: boolean;
+      amountCharged: Kobo | null;
     }
   | { kind: "payment_failed"; reference: string | null }
   | { kind: "checkout_expired"; reference: string | null }
