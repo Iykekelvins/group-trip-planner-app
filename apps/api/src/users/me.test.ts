@@ -48,7 +48,7 @@ describe("GET /me", () => {
     const res = await getMe(`Bearer ${session.accessToken}`);
     expect(res.status).toBe(200);
     // Anyone may start groups here: the test app has no GROUP_CREATORS list (see invite-only.test.ts).
-    expect(await res.json()).toEqual({ ...session.user, canCreateGroups: true });
+    expect(await res.json()).toEqual({ ...session.user, canCreateGroups: true, wantsToOrganise: false });
   });
 
   it("requires a token", async () => {

@@ -40,6 +40,18 @@ export const users = pgTable(
   (t) => [check("users_email_or_phone", sql`${t.email} is not null or ${t.phone} is not null`)],
 );
 
+// People who'd like to organise their own trips (groups are invite-only for now: GROUP_CREATORS).
+// One row per person, saved when they tap "I'd like to organise trips"; the app owner reads the list
+// in the database and gets in touch. Goes with the account if it's deleted.
+export const organiserInterest = pgTable("organiser_interest", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  // Their answer to "What kind of trips do you run?", if they gave one.
+  tripKind: text("trip_kind"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // One-time login codes. Only a hash is stored; the plain code exists only in the email.
 // Not linked to users: a code can be requested before the account exists (first login creates it).
 export const loginCodes = pgTable(

@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { apiAsUser, currentUser } from "@/lib/auth";
 import { GroupTicket } from "./group-ticket";
 import { NewGroupForm } from "./new-group-form";
+import { OrganiserInterest } from "./organiser-interest";
 
 export const metadata: Metadata = { title: "Your groups" };
 
@@ -46,8 +47,13 @@ async function GroupList() {
           </p>
         </div>
       )}
-      {/* Groups are invite-only (the API's GROUP_CREATORS): only those on the list can start one. */}
-      {me.canCreateGroups && <NewGroupForm first={groups.length === 0} />}
+      {/* Groups are invite-only (the API's GROUP_CREATORS): only those on the list can start one.
+          Everyone else gets why, and a way to ask. */}
+      {me.canCreateGroups ? (
+        <NewGroupForm first={groups.length === 0} />
+      ) : (
+        <OrganiserInterest alreadyAsked={me.wantsToOrganise} />
+      )}
       {groups.map((g) => (
         <GroupTicket key={g.id} group={g} />
       ))}

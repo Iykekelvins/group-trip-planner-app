@@ -23,5 +23,17 @@ export type RequestCodeResponse = { status: "sent"; demoCode?: string };
 export type AuthTokens = { accessToken: string; refreshToken: string };
 export type AuthUser = { id: string; name: string; email: string | null };
 export type VerifyCodeResponse = AuthTokens & { user: AuthUser };
-// GET /me: the user, plus whether they may start groups (invite-only: see GROUP_CREATORS in the API).
-export type Me = AuthUser & { canCreateGroups: boolean };
+// GET /me: the user, plus whether they may start groups (invite-only: see GROUP_CREATORS in the API)
+// and whether they've asked to organise their own trips (POST /me/organiser-interest).
+export type Me = AuthUser & { canCreateGroups: boolean; wantsToOrganise: boolean };
+
+// "I'd like to organise trips": an optional note on what kind.
+export const organiserInterestSchema = z.object({
+  tripKind: z
+    .string()
+    .trim()
+    .max(200, "Keep it under 200 characters")
+    .transform((s) => s || undefined)
+    .optional(),
+});
+export type OrganiserInterest = z.infer<typeof organiserInterestSchema>;

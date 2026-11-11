@@ -52,6 +52,10 @@ const FAQ: { q: string; a: string }[] = [
     a: `Friends who travel together and trust each other, since one person holds the money. It's invite-only for now: you join through a friend's invite link.`,
   },
   {
+    q: "Can I organise my own trips?",
+    a: "Not yet. While Group Trips is in early testing, every payment goes to one account, so only invited groups can collect money. Sign up and tap \"I'd like to organise trips\", and you'll be among the first to know when organisers can join.",
+  },
+  {
     q: "What if a trip is cancelled, or there's money left over?",
     a: "Everyone is paid back what they put towards the trip, by bank transfer, and each refund is recorded in the app. (Bachs' small fee, added on top when you paid, isn't refundable.) A trip can't be cancelled until everyone has been paid back. Money left over after a trip is paid back the same way.",
   },

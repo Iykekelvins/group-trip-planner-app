@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 // Plain-language and specific to what the app actually does. Update it (and the date) whenever
 // what's collected, who it's shared with, or how long it's kept changes.
-const UPDATED = "9 November 2026";
+const UPDATED = "11 November 2026";
 
 function Section({ n, title, children }: { n: number; title: string; children: ReactNode }) {
   return (
@@ -85,6 +85,10 @@ export default function PrivacyPage() {
             <>
               <strong>What you add to a group:</strong> group and trip names, who&apos;s going, the itinerary and
               the budget.
+            </>,
+            <>
+              <strong>If you ask to organise trips:</strong> that you asked, when, and your answer to &ldquo;What
+              kind of trips do you run?&rdquo;, so we can get in touch when organisers can join.
             </>,
             <>
               <strong>Money records:</strong> the amount, date and status of each payment you make, and each spend the
