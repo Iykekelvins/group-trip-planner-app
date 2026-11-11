@@ -8,8 +8,13 @@ import { ACCESS_COOKIE, REFRESH_COOKIE, writeSessionCookies } from "./lib/sessio
 // before anything renders. (A redirect from inside a streamed page leaves the client router holding
 // a stale copy of the page, which it later shows hidden under the right URL.)
 const APP_PREFIXES = ["/groups"];
-const WAKE_PATHS = new Set(["/wake", "/waking"]);
-const needsLogin = (path: string) => APP_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
+// Pages that use the login at all: the app, and invites (their Join button). Everything else (the
+// landing page, privacy, login itself, /wake and /waking) never calls the API as the user, so it's
+// never held up by a refresh, or sent to /waking while the API sleeps. (Keep in step with the
+// matcher below.)
+const SESSION_PREFIXES = [...APP_PREFIXES, "/invite"];
+const under = (prefixes: string[], path: string) => prefixes.some((p) => path === p || path.startsWith(`${p}/`));
+const needsLogin = (path: string) => under(APP_PREFIXES, path);
 
 // Runs before a page renders (or a server action runs). Two jobs:
 // 1. Keep people logged in: when the 15-minute access cookie has expired but the 30-day refresh
@@ -19,8 +24,8 @@ const needsLogin = (path: string) => APP_PREFIXES.some((p) => path === p || path
 //    before rendering starts.
 // 2. Send logged-out visitors to app pages to /login.
 export async function proxy(request: NextRequest) {
-  // Waking the API needs no login, and refreshing one here would wait for the API it's waking.
-  if (WAKE_PATHS.has(request.nextUrl.pathname)) return NextResponse.next();
+  // Public pages pass straight through (see SESSION_PREFIXES).
+  if (!under(SESSION_PREFIXES, request.nextUrl.pathname)) return NextResponse.next();
   const toLogin = needsLogin(request.nextUrl.pathname) ? NextResponse.redirect(new URL("/login", request.url)) : null;
   const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
   if (!refreshToken) return request.cookies.has(ACCESS_COOKIE) ? NextResponse.next() : (toLogin ?? NextResponse.next());
@@ -68,11 +73,16 @@ async function apiAwake(): Promise<boolean> {
 
 export const config = {
   matcher: [
+    // Pages and server actions that use the login (SESSION_PREFIXES), and only when a refresh is
+    // actually due, so most requests skip the proxy entirely. (Literals: the matcher is read at
+    // build time. The cookie names match session-cookies.ts.)
     {
-      // Pages and server actions only: not Next's own files or anything with a file extension.
-      source: "/((?!_next/static|_next/image|.*\\..*).*)",
-      // Only when a refresh is actually due, so most requests skip the proxy entirely.
-      // (Literal names: the matcher is read at build time. They match session-cookies.ts.)
+      source: "/groups/:path*",
+      has: [{ type: "cookie", key: "refresh_token" }],
+      missing: [{ type: "cookie", key: "access_token" }],
+    },
+    {
+      source: "/invite/:path*",
       has: [{ type: "cookie", key: "refresh_token" }],
       missing: [{ type: "cookie", key: "access_token" }],
     },
